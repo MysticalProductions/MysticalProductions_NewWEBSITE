@@ -1,0 +1,103 @@
+{
+  "hero": {
+    "bgImage": "/images/home-hero-bg.png",
+    "bgAlt": "Mystical Productions XR & VR Training",
+    "eyebrow": "BEYOND THE ORDINARY. INTO THE IMMERSIVE.",
+    "headlineLine1": "Make high-risk",
+    "headlineLine2": "training",
+    "headlineHighlight": "feel real.",
+    "description": "We design and deliver VR safety training experiences that build muscle memory, improve hazard awareness and prepare workers for real-world risks.",
+    "primaryCta": {
+      "label": "Explore our solutions",
+      "href": "#our-solutions"
+    },
+    "secondaryCta": {
+      "label": "Book a Demo",
+      "href": "/contact-us"
+    },
+    "stats": [
+      {
+        "value": "30+",
+        "label": "Projects Delivered",
+        "icon": "layers"
+      },
+      {
+        "value": "10+",
+        "label": "Industries Served",
+        "icon": "building"
+      },
+      {
+        "value": "Trusted by",
+        "label": "Leading Enterprises",
+        "icon": "check"
+      }
+    ],
+    "capabilities": [
+      {
+        "icon": "cpu",
+        "title": "Augmented Reality",
+        "desc": "Bring your products & workflows to life"
+      },
+      {
+        "icon": "glasses",
+        "title": "Virtual Reality",
+        "desc": "Real-world hazardous training with zero risk"
+      },
+      {
+        "icon": "shield",
+        "title": "VR Safety Training",
+        "desc": "Standardized modules for high-risk sites"
+      }
+    ]
+  },
+  "sections": {
+    "solutions": {
+      "eyebrow": "OUR SOLUTIONS",
+      "title": "End-to-End XR Training for Enterprise Needs"
+    },
+    "industries": {
+      "eyebrow": "INDUSTRIES WE SERVE",
+      "titleLines": [
+        "Built for",
+        "High-Risk",
+        "Industries"
+      ],
+      "icons": {
+        "power-and-utilities": "/images/industries/icon-power.svg",
+        "oil-and-gas": "/images/industries/icon-oil-gas.svg",
+        "manufacturing": "/images/industries/icon-manufacturing.svg",
+        "infrastructure-and-construction": "/images/industries/icon-infra.svg",
+        "government-and-defense": "/images/industries/icon-defense.svg"
+      }
+    },
+    "caseStudies": {
+      "eyebrow": "CASE STUDIES",
+      "title": "Immersive training. Real-world challenges.",
+      "helperLabel": "Hover a card to explore ↗",
+      "helperHref": "/case-studies"
+    },
+    "testimonials": {
+      "eyebrow": "TESTIMONIALS",
+      "title": "Client perspectives"
+    },
+    "faqs": {
+      "eyebrow": "FREQUENTLY ASKED QUESTIONS",
+      "title": "Your training questions, answered."
+    },
+    "blogs": {
+      "eyebrow": "BLOGS / INSIGHTS & RESOURCES",
+      "title": "Ideas for safer, smarter teams.",
+      "ctaLabel": "View All Blogs →",
+      "ctaHref": "/case-studies"
+    }
+  },
+  "preFooterCta": {
+    "eyebrow": "START YOUR XR ROLLOUT",
+    "title": "Bring Interactive XR & VR Safety Training to Your Teams",
+    "subtitle": "Book a tailored 30-minute walkthrough covering VR safety drills, defense simulators, or WebAR showrooms.",
+    "primaryLabel": "Book Free Demo",
+    "primaryHref": "/contact-us",
+    "secondaryLabel": "Explore Case Studies",
+    "secondaryHref": "/case-studies"
+  }
+}

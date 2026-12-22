@@ -1,0 +1,183 @@
+{
+  "hero": {
+    "breadcrumb": "VR Safety Training",
+    "title": "Practice Critical Safety Decisions in VR",
+    "subtitle": "Reduce Incidents. Accelerate Compliance. Scale Readiness.",
+    "description": "High-fidelity virtual reality safety modules, AI-guided hazard coaching, and hardware-ready simulators engineered for high-risk Oil & Gas, Power, Manufacturing, and Infrastructure teams.",
+    "primaryCta": { "label": "Request HSE Demo", "href": "/contact-us" },
+    "secondaryCta": { "label": "Explore All Modules", "href": "/hse-training#modules" },
+    "highlights": ["SCORM 1.2 & xAPI Ready", "Standalone VR & Kiosks", "Zero Live-Site Risk"],
+    "viewport": {
+      "image": "/images/hse/hero-viewport.png",
+      "alt": "Live VR Scenario Valve Isolation LOTO",
+      "badge": "LIVE VR SCENARIO · VALVE ISOLATION LOTO",
+      "metrics": [
+        { "label": "Compliance Score", "value": "96.4%", "highlight": true },
+        { "label": "Hazards Isolated", "value": "3 / 3", "highlight": false },
+        { "label": "Reaction Time", "value": "4.2 sec", "highlight": false }
+      ]
+    }
+  },
+  "overviewKpis": [
+    {
+      "value": "45+",
+      "label": "HSE VR Modules",
+      "sub": "Work at Height, LOTO, Confined Space & Fire"
+    },
+    {
+      "value": "82%",
+      "label": "Faster Readiness",
+      "sub": "Compared to classroom-only SOP briefings"
+    },
+    {
+      "value": "60%",
+      "label": "Lower Incident Risk",
+      "sub": "Measured hazard response under simulated stress"
+    },
+    {
+      "value": "100%",
+      "label": "Audit Traceability",
+      "sub": "Verified readiness scores & error logs per trainee"
+    }
+  ],
+  "drillsSection": {
+    "eyebrow": "HIGH-CONSEQUENCE SAFETY TRAINING",
+    "title": "Industry-Validated Critical Hazard Modules",
+    "subtitle": "Standardize safety readiness across rigs, refineries, substations, plants, and construction sites.",
+    "ctaLabel": "Explore Our Safety Modules ↗",
+    "ctaHref": "/hse-training#modules"
+  },
+  "whySection": {
+    "eyebrow": "WHY MYSTICAL HSE",
+    "title": "Built for Real High-Risk Industrial Operations",
+    "subtitle": "Bridge classroom SOPs and hazardous field execution with standardized VR safety practice, AI coaching, and multi-site plant twins.",
+    "cards": [
+      {
+        "icon": "shield",
+        "tone": "cyan",
+        "title": "Immersive VR Safety",
+        "desc": "Replicate live plant hazards, PPE checks, height physics, and LOTO sequencing without exposing teams to real-world danger."
+      },
+      {
+        "icon": "bot",
+        "tone": "magenta",
+        "title": "AI-Guided Hazard Coaching",
+        "desc": "Conversational AI supervisors dynamically adapt hazard branches to each learner's readiness and flag procedural misses."
+      },
+      {
+        "icon": "factory",
+        "tone": "sky",
+        "title": "Multi-Site Digital Twins",
+        "desc": "Mirror identical plant equipment, valve layouts, and site SOPs consistently across distributed refineries, substations, and factories."
+      }
+    ]
+  },
+  "howItWorks": {
+    "eyebrow": "HOW IT WORKS",
+    "title": "From Site Risk Audit to Plant-Wide Deployment",
+    "steps": [
+      {
+        "number": "01",
+        "tag": "Site Hazard Matrix",
+        "title": "Define risk",
+        "desc": "Identify critical site hazards, SOPs, and workforce skill gaps with your HSE leads."
+      },
+      {
+        "number": "02",
+        "tag": "Custom VR + AI Logic",
+        "title": "Build scenario",
+        "desc": "Model environment, equipment interactions, failure states & AI scoring logic."
+      },
+      {
+        "number": "03",
+        "tag": "Multi-Site Rollout",
+        "title": "Train & assess",
+        "desc": "Run standardized VR drills across plant induction centers with LMS sync."
+      }
+    ],
+    "videoPreview": {
+      "image": "/images/hse/video-preview.png",
+      "alt": "VR Experience Preview",
+      "badge": "INSIDE · EXPERIENCE PREVIEW",
+      "title": "Module walkthrough & hazard decision loop",
+      "subtitle": "Detect hazard → Isolate energy → Verify SOP → Objective compliance score"
+    },
+    "lmsCard": {
+      "eyebrow": "DEPLOYMENT & DELIVERY",
+      "title": "Track Every Trainee's Readiness & LMS Compliance",
+      "bullets": [
+        "Objective safety scorecards & error logs per trainee",
+        "Standalone VR, plant kiosks & LMS / SCORM / xAPI sync"
+      ],
+      "metrics": [
+        { "label": "Avg Readiness", "value": "94.2%", "highlight": true },
+        { "label": "Critical Misses", "value": "0 Logged", "highlight": false },
+        { "label": "LMS Sync", "value": "SCORM / xAPI", "highlight": false }
+      ],
+      "secondaryCta": { "label": "Talk to Our HSE Team", "href": "/contact-us" },
+      "primaryCta": { "label": "Book a Demo", "href": "/contact-us" }
+    }
+  },
+  "deploymentsSection": {
+    "eyebrow": "REAL-WORLD IMPACT",
+    "title": "Proven HSE Deployments Across High-Risk Sectors",
+    "ctaLabel": "View All Case Studies ↗",
+    "ctaHref": "/case-studies"
+  },
+  "preFooterCta": {
+    "eyebrow": "SAFETY SIMULATION BLUEPRINT",
+    "title": "Launch High-Risk VR Safety Drills Across Your Sites",
+    "subtitle": "Launch a structured 6-week VR safety pilot tailored to your plant's highest-risk SOPs and workforce roles.",
+    "primaryLabel": "Request HSE Pilot",
+    "primaryHref": "/contact-us",
+    "secondaryLabel": "View Case Studies",
+    "secondaryHref": "/case-studies"
+  },
+  "modulesPage": {
+    "badge": "MODULE CATALOG & HARDWARE SIMULATORS",
+    "title": "Safety Modules & Hardware-Synced Simulators",
+    "description": "Explore standardized VR compliance drills and physical hardware-integrated simulators built for high-risk plant operations.",
+    "primaryCta": { "label": "Request Simulator Demo", "href": "/contact-us" },
+    "secondaryCta": { "label": "← HSE Overview", "href": "/hse-training" },
+    "heroCard": {
+      "image": "/images/case-studies/cs-loto.png",
+      "alt": "Hardware Synced LOTO Simulator",
+      "badge": "HARDWARE SYNC + OFFLINE SCORM READY",
+      "stats": [
+        { "label": "Library", "value": "45+ SOPs" },
+        { "label": "Modes", "value": "Learn / Practice / Assess" },
+        { "label": "Setup", "value": "Standalone + Kiosk" }
+      ]
+    },
+    "pedagogy": {
+      "eyebrow": "THREE-TIER TRAINING PEDAGOGY",
+      "title": "Learn → Practice → Assess",
+      "modes": [
+        {
+          "mode": "MODE 01",
+          "title": "Learn Mode (Guided)",
+          "desc": "Visual highlights, voice narration, and step-by-step SOP prompts build muscle memory for new hires."
+        },
+        {
+          "mode": "MODE 02",
+          "title": "Practice Mode (AI Assisted)",
+          "desc": "No visual cues — conversational AI supervisor intervenes only when a critical safety error occurs."
+        },
+        {
+          "mode": "MODE 03",
+          "title": "Assess Mode (Certification)",
+          "desc": "Timed unassisted exam exporting objective error logs and readiness scores directly to SCORM / xAPI."
+        }
+      ]
+    },
+    "preFooterCta": {
+      "eyebrow": "HARDWARE & CUSTOM MODULES",
+      "title": "Need Modules Mapped to Your Exact Plant Equipment?",
+      "subtitle": "Schedule a simulator demo with our engineering team to scope hardware-synced and custom SOP scenarios.",
+      "primaryLabel": "Schedule Simulator Demo",
+      "primaryHref": "/contact-us",
+      "secondaryLabel": "← Back to HSE Overview",
+      "secondaryHref": "/hse-training"
+    }
+  }
+}

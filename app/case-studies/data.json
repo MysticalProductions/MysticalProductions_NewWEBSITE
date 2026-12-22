@@ -1,0 +1,65 @@
+{
+  "hero": {
+    "breadcrumb": "Case Studies",
+    "title": "Real Scenarios. Safer Decisions. Measurable Impact.",
+    "subtitle": "How High-Risk Enterprises Cut Incidents and Accelerate Readiness.",
+    "description": "Explore field-proven VR safety, LOTO, and digital twin deployments across Power & Utilities, Oil & Gas, Manufacturing, and Government & Defense.",
+    "secondaryCta": { "label": "Book Custom Pilot", "href": "/contact-us" }
+  },
+  "overviewKpis": [
+    {
+      "value": "30+",
+      "label": "Enterprise Deployments",
+      "sub": "Across refineries, substations & industrial plants"
+    },
+    {
+      "value": "1,200+",
+      "label": "Workers Certified",
+      "sub": "Standardized VR safety & SOP readiness"
+    },
+    {
+      "value": "82%",
+      "label": "Faster Onboarding",
+      "sub": "Compared to traditional classroom briefings"
+    },
+    {
+      "value": "0",
+      "label": "Live Site Exposure",
+      "sub": "High-consequence hazard drills safely in VR"
+    }
+  ],
+  "gridSection": {
+    "eyebrow": "SELECTED CASE STUDIES · CLICK ANY PROJECT TO VIEW FULL REPORT",
+    "title": "Field-Proven VR & Digital Twin Deployments"
+  },
+  "experienceSection": {
+    "eyebrow": "INSIDE THE EXPERIENCE",
+    "title": "Built Around Real Training Needs",
+    "steps": [
+      {
+        "number": "01",
+        "title": "Recognise the risk",
+        "desc": "1:1 facility replicas calibrated for hazard-spotting and permit-to-work validation."
+      },
+      {
+        "number": "02",
+        "title": "Practise the procedure",
+        "desc": "PPE checks, LOTO switching & emergency drills with realistic consequential feedback."
+      },
+      {
+        "number": "03",
+        "title": "Assess consistently",
+        "desc": "Objective supervisor scorecards and LMS / SCORM / xAPI readiness logs across teams."
+      }
+    ]
+  },
+  "preFooterCta": {
+    "eyebrow": "PROVEN ROI IN 6 WEEKS",
+    "title": "Launch a Measurable XR Pilot at Your Facility",
+    "subtitle": "Turn high-risk SOPs into repeatable, audit-ready VR modules backed by real field case studies.",
+    "primaryLabel": "Book Custom Pilot",
+    "primaryHref": "/contact-us",
+    "secondaryLabel": "Read Tata Power Study",
+    "secondaryHref": "/case-studies/tata-power-loto-vr"
+  }
+}

@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #060a1b;
+  --bg-nav: #080d25;
+  --bg-footer: #050817;
+  --surface-glass: #0f162e;
+  --border-subtle: #1e2949;
+  --border-accent: #314170;
+  --brand-magenta: #e11d9a;
+  --brand-violet: #7c3aed;
+  --brand-cyan: #22d3ee;
+  --text-primary: #ffffff;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+}
+
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-nav: var(--bg-nav);
+  --color-footer: var(--bg-footer);
+  --color-glass: var(--surface-glass);
+  --color-border-subtle: var(--border-subtle);
+  --color-border-accent: var(--border-accent);
+  --color-magenta: var(--brand-magenta);
+  --color-violet: var(--brand-violet);
+  --color-cyan: var(--brand-cyan);
+  --font-sans: var(--font-inter), Inter, system-ui, sans-serif;
+  --animate-marquee: marquee var(--duration, 40s) infinite linear;
+  --animate-marquee-vertical: marquee-vertical var(--duration, 40s) linear infinite;
+}
+
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(calc(-100% - var(--gap)));
+  }
+}
+
+@keyframes marquee-vertical {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(calc(-100% - var(--gap)));
+  }
+}
+
+body {
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  overflow-x: hidden;
+}
+
+.btn-primary {
+  background: linear-gradient(90deg, #e11d9a 0%, #7c3aed 100%);
+  box-shadow: 0 8px 24px 0 rgba(224, 28, 153, 0.35);
+}
+
+.btn-primary:hover {
+  filter: brightness(1.08);
+}
+
+.glass-card {
+  background: var(--surface-glass);
+  border: 1px solid var(--border-subtle);
+}
