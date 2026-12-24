@@ -206,83 +206,7 @@ export default async function AboutPage() {
           </div>
         </div>
       </section>
-
-      {/* 4. OUR TEAM (3 Founders — Left Intro + Right Cards) */}
-      <section className="border-b border-[#1e2949] py-14 sm:py-16">
-        <div className="mx-auto grid max-w-[1280px] gap-8 px-4 sm:px-6 lg:grid-cols-12 lg:items-center lg:px-14">
-          <div className="lg:col-span-4">
-            <p className="text-[11px] font-semibold uppercase tracking-[1.6px] text-[#e11d9a]">
-              {data.leadership.eyebrow}
-            </p>
-            <h2 className="mt-2 text-2xl font-bold leading-tight text-white sm:text-3xl">
-              {data.leadership.headline}
-            </h2>
-            <p className="mt-3 text-sm leading-relaxed text-[#94a3b8]">
-              {data.leadership.description}
-            </p>
-          </div>
-
-          <div className="grid gap-5 sm:grid-cols-3 lg:col-span-8">
-            {data.leadership.founders.slice(0, 3).map((founder) => {
-              const cardInner = (
-                <>
-                  <div className="relative flex h-52 w-full items-center justify-center overflow-hidden bg-gradient-to-b from-[#3b2777]/65 via-[#1c1a4e]/85 to-[#0b1129]">
-                    {founder.imageUrl ? (
-                      <Image
-                        src={founder.imageUrl}
-                        alt={founder.name}
-                        fill
-                        className="object-cover transition duration-300 group-hover:scale-105"
-                      />
-                    ) : (
-                      <div className="flex h-20 w-20 items-center justify-center rounded-full border border-[#22d3ee]/40 bg-[#22d3ee]/10 text-[#22d3ee]">
-                        <User className="h-9 w-9" />
-                      </div>
-                    )}
-                    {founder.linkedinUrl && (
-                      <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-0.5 rounded-full border border-[#22d3ee]/40 bg-[#060a1b]/80 px-2 py-0.5 text-[10px] font-medium text-[#22d3ee] backdrop-blur">
-                        in <ArrowUpRight className="h-3 w-3" />
-                      </span>
-                    )}
-                  </div>
-                  <div className="px-4 pb-5 pt-3 text-center">
-                    <h3 className="text-base font-bold text-white">{founder.name}</h3>
-                    <p className="mt-0.5 text-[11px] font-semibold text-[#22d3ee]">
-                      {founder.role}
-                    </p>
-                    {founder.description && (
-                      <p className="mt-2 text-[11px] leading-relaxed text-[#94a3b8]">
-                        {founder.description}
-                      </p>
-                    )}
-                  </div>
-                </>
-              );
-
-              return founder.linkedinUrl ? (
-                <a
-                  key={founder.id}
-                  href={founder.linkedinUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="group block overflow-hidden rounded-2xl border border-[#7c3aed]/40 bg-[#0b1129] transition-all duration-300 hover:-translate-y-2 hover:border-[#22d3ee] hover:shadow-[0_18px_40px_rgba(34,211,238,0.18)]"
-                >
-                  {cardInner}
-                </a>
-              ) : (
-                <div
-                  key={founder.id}
-                  className="group overflow-hidden rounded-2xl border border-[#7c3aed]/40 bg-[#0b1129] transition-all duration-300 hover:-translate-y-2 hover:border-[#22d3ee]/70 hover:shadow-[0_18px_40px_rgba(34,211,238,0.14)]"
-                >
-                  {cardInner}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* 5. OUR MENTORS (Left Intro + Right Cards) */}
+      {/* 4. OUR MENTORS (Left Intro + Right Cards) */}
       <section
         id="mentors"
         className="scroll-mt-24 border-b border-[#1e2949] bg-[#080d25]/50 py-14 sm:py-16"
@@ -359,6 +283,83 @@ export default async function AboutPage() {
           </div>
         </div>
       </section>
+
+      {/* 5. OUR TEAM (3 Founders — Left Intro + Right Cards) */}
+      <section className="border-b border-[#1e2949] py-14 sm:py-16">
+        <div className="mx-auto grid max-w-[1280px] gap-8 px-4 sm:px-6 lg:grid-cols-12 lg:items-center lg:px-14">
+          <div className="lg:col-span-4">
+            <p className="text-[11px] font-semibold uppercase tracking-[1.6px] text-[#e11d9a]">
+              {data.leadership.eyebrow}
+            </p>
+            <h2 className="mt-2 text-2xl font-bold leading-tight text-white sm:text-3xl">
+              {data.leadership.headline}
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-[#94a3b8]">
+              {data.leadership.description}
+            </p>
+          </div>
+
+          <div className="grid gap-5 sm:grid-cols-3 lg:col-span-8">
+            {data.leadership.founders.slice(0, 3).map((founder) => {
+              const cardInner = (
+                <>
+                  <div className="relative flex h-52 w-full items-center justify-center overflow-hidden bg-gradient-to-b from-[#3b2777]/65 via-[#1c1a4e]/85 to-[#0b1129]">
+                    {founder.imageUrl ? (
+                      <Image
+                        src={founder.imageUrl}
+                        alt={founder.name}
+                        fill
+                        className="object-cover transition duration-300 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div className="flex h-20 w-20 items-center justify-center rounded-full border border-[#22d3ee]/40 bg-[#22d3ee]/10 text-[#22d3ee]">
+                        <User className="h-9 w-9" />
+                      </div>
+                    )}
+                    {founder.linkedinUrl && (
+                      <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-0.5 rounded-full border border-[#22d3ee]/40 bg-[#060a1b]/80 px-2 py-0.5 text-[10px] font-medium text-[#22d3ee] backdrop-blur">
+                        in <ArrowUpRight className="h-3 w-3" />
+                      </span>
+                    )}
+                  </div>
+                  <div className="px-4 pb-5 pt-3 text-center">
+                    <h3 className="text-base font-bold text-white">{founder.name}</h3>
+                    <p className="mt-0.5 text-[11px] font-semibold text-[#22d3ee]">
+                      {founder.role}
+                    </p>
+                    {founder.description && (
+                      <p className="mt-2 text-[11px] leading-relaxed text-[#94a3b8]">
+                        {founder.description}
+                      </p>
+                    )}
+                  </div>
+                </>
+              );
+
+              return founder.linkedinUrl ? (
+                <a
+                  key={founder.id}
+                  href={founder.linkedinUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group block overflow-hidden rounded-2xl border border-[#7c3aed]/40 bg-[#0b1129] transition-all duration-300 hover:-translate-y-2 hover:border-[#22d3ee] hover:shadow-[0_18px_40px_rgba(34,211,238,0.18)]"
+                >
+                  {cardInner}
+                </a>
+              ) : (
+                <div
+                  key={founder.id}
+                  className="group overflow-hidden rounded-2xl border border-[#7c3aed]/40 bg-[#0b1129] transition-all duration-300 hover:-translate-y-2 hover:border-[#22d3ee]/70 hover:shadow-[0_18px_40px_rgba(34,211,238,0.14)]"
+                >
+                  {cardInner}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+
 
       {/* 6. Credentials & Work */}
       <section className="border-b border-[#1e2949] py-14 sm:py-16">

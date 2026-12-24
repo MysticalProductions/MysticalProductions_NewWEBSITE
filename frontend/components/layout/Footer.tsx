@@ -265,12 +265,6 @@ export function Footer({
                   Our Clients
                 </Link>
                 <Link
-                  href="/about"
-                  className="inline-block text-[13px] leading-snug text-[#94a3b8] transition-all duration-200 hover:translate-x-1 hover:text-white"
-                >
-                  Careers
-                </Link>
-                <Link
                   href="/contact-us"
                   data-direct-nav="true"
                   className="whitespace-nowrap inline-block text-[13px] leading-snug text-[#94a3b8] transition-all duration-200 hover:translate-x-1 hover:text-white"
