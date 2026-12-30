@@ -187,6 +187,7 @@ const HomepageBlogSettingsSchema = new Schema(
     sortMode: { type: String, enum: BLOG_SORT_MODES, default: "by_date" },
     filterIndustry: { type: String, default: null },
     displayLimit: { type: Number, default: 3 },
+    viewAllUrl: { type: String, default: null },
     updatedBy: { type: Schema.Types.ObjectId, ref: "users", default: null },
   },
   baseOptions,
@@ -365,7 +366,6 @@ const CaseStudyHighlightSchema = new Schema(
   {
     caseStudyId: { type: Schema.Types.ObjectId, ref: "case_studies", required: true, index: true },
     title: { type: String, required: true },
-    description: { type: String, required: true },
     imageId: { type: Schema.Types.ObjectId, ref: "media_assets", default: null },
     sortOrder: { type: Number, default: 0 },
   },
@@ -510,6 +510,8 @@ export const CMS_MODELS = {
   case_studies: CaseStudyModel,
   case_study_highlights: CaseStudyHighlightModel,
   page_kpis: PageKpisModel,
+  about_page: AboutPageModel,
+  xr_page: XrPageModel,
 } as const;
 
 export type CmsTableName = keyof typeof CMS_MODELS;

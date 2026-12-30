@@ -35,6 +35,7 @@ export function ExpandingCaseStudies({ studies }: { studies: PublicCaseStudy[] }
               src={cs.coverImageUrl || "/images/case-studies/tata-power.png"}
               alt={cs.heading}
               fill
+              sizes="(max-width: 1024px) 100vw, 45vw"
               className="object-cover transition-transform duration-500 ease-out group-hover:scale-105"
             />
             <div

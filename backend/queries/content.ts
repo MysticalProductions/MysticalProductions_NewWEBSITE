@@ -5,6 +5,7 @@ import {
   CaseStudyHighlightModel,
   CaseStudyModel,
   HomeFaqModel,
+  HomepageBlogSettingsModel,
   HomepageFeaturedCaseStudyModel,
   HomeTestimonialModel,
   HseHighConsequenceDrillModel,
@@ -1077,7 +1078,7 @@ export async function getTrustedLeaders(
 
 export async function getHomePageData() {
   "use cache";
-  cacheTag("home", "industries", "case_studies", "industry_leaders");
+  cacheTag("home", "blogs", "industries", "case_studies", "industry_leaders");
   if (!hasMongoUri()) {
     return {
       leaders: FALLBACK_LEADERS,
@@ -1090,6 +1091,7 @@ export async function getHomePageData() {
       testimonials: FALLBACK_TESTIMONIALS,
       faqs: FALLBACK_FAQS,
       blogs: FALLBACK_BLOGS,
+      blogViewAllUrl: null as string | null,
     };
   }
   try {
@@ -1103,7 +1105,8 @@ export async function getHomePageData() {
       allCaseStudies,
       testRows,
       faqRows,
-      blogRows,
+      blogSettingsDoc,
+      allBlogRows,
     ] = await Promise.all([
       getTrustedLeaders("home"),
       OurSolutionModel.find({ isActive: true }).sort({ sortOrder: 1 }).limit(3).lean(),
@@ -1113,8 +1116,33 @@ export async function getHomePageData() {
       getCaseStudiesList(),
       HomeTestimonialModel.find().sort({ slotNumber: 1 }).limit(10).lean(),
       HomeFaqModel.find().sort({ slotNumber: 1 }).limit(5).lean(),
-      BlogModel.find({ isPublished: true }).sort({ publishedAt: -1 }).limit(3).lean(),
+      HomepageBlogSettingsModel.findOne({ singletonId: 1 }).lean(),
+      BlogModel.find({ isPublished: true }).lean(),
     ]);
+
+    const blogSettings = blogSettingsDoc as Record<string, unknown> | null;
+    const blogSortMode = String(blogSettings?.sortMode ?? "by_date");
+    const blogFilterIndustry = String(blogSettings?.filterIndustry ?? "").trim().toLowerCase();
+    const blogLimit = Math.max(1, Math.min(12, Number(blogSettings?.displayLimit ?? 3)));
+
+    const sortedBlogs = [...(allBlogRows as Record<string, unknown>[])].sort((a, b) => {
+      const aTime = a.publishedAt ? new Date(String(a.publishedAt)).getTime() : 0;
+      const bTime = b.publishedAt ? new Date(String(b.publishedAt)).getTime() : 0;
+      if (blogSortMode === "custom") {
+        const aOrd = typeof a.customOrder === "number" ? a.customOrder : Number.MAX_SAFE_INTEGER;
+        const bOrd = typeof b.customOrder === "number" ? b.customOrder : Number.MAX_SAFE_INTEGER;
+        if (aOrd !== bOrd) return aOrd - bOrd;
+        return bTime - aTime;
+      }
+      if (blogSortMode === "by_industry" && blogFilterIndustry) {
+        const aMatch = String(a.industry ?? "").trim().toLowerCase() === blogFilterIndustry ? 0 : 1;
+        const bMatch = String(b.industry ?? "").trim().toLowerCase() === blogFilterIndustry ? 0 : 1;
+        if (aMatch !== bMatch) return aMatch - bMatch;
+        return bTime - aTime;
+      }
+      return bTime - aTime;
+    });
+    const blogRows = sortedBlogs.slice(0, blogLimit);
 
     const resolvedHomeIndustries: PublicIndustry[] = [];
     if (homeIndRows.length > 0) {
@@ -1181,6 +1209,7 @@ export async function getHomePageData() {
             };
           })
         : FALLBACK_BLOGS) as PublicBlog[],
+      blogViewAllUrl: String(blogSettings?.viewAllUrl ?? "").trim() || null,
     };
   } catch {
     return {
@@ -1194,6 +1223,7 @@ export async function getHomePageData() {
       testimonials: FALLBACK_TESTIMONIALS,
       faqs: FALLBACK_FAQS,
       blogs: FALLBACK_BLOGS,
+      blogViewAllUrl: null as string | null,
     };
   }
 }
@@ -1607,13 +1637,12 @@ export async function getCaseStudyDetail(slug: string) {
   const fallbackHighlights: {
     id: string;
     title: string;
-    description: string;
     imageUrl?: string;
   }[] = [
-    { id: "h1", title: "Tactile LOTO Isolation", description: "Execute lock placement, tag verification & zero-energy voltage checks in order." },
-    { id: "h2", title: "1:1 Facility Digital Twin", description: "Explore transformers, switchgear & isolation barriers safely at full scale." },
-    { id: "h3", title: "Arc-Flash PPE Grading", description: "Verify insulated gloves, arc suits & approach boundaries before energizing." },
-    { id: "h4", title: "SCORM & Shift Dashboard", description: "Export objective pass rates and mistake logs straight to enterprise LMS." },
+    { id: "h1", title: "Tactile LOTO Isolation" },
+    { id: "h2", title: "1:1 Facility Digital Twin" },
+    { id: "h3", title: "Arc-Flash PPE Grading" },
+    { id: "h4", title: "SCORM & Shift Dashboard" },
   ];
 
   if (!hasMongoUri() || !/^[a-f\d]{24}$/i.test(study.id)) {
@@ -1638,7 +1667,6 @@ export async function getCaseStudyDetail(slug: string) {
             return {
               id: String(doc.id),
               title: String(doc.title ?? ""),
-              description: String(doc.description ?? ""),
               imageUrl: imgId ? mediaMap.get(imgId) : undefined,
             };
           })

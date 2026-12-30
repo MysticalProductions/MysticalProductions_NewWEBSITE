@@ -46,6 +46,7 @@ import {
   rejectRequestApi,
   type ApiChangeRequest,
   type AuthSessionUser,
+  type ResolvedMediaInfo,
 } from "@frontend/lib/admin-api";
 import { cn } from "@frontend/lib/utils";
 
@@ -69,6 +70,8 @@ const TABLE_LABELS: Record<string, string> = {
   case_studies: "Case Studies",
   case_study_highlights: "Case Study Highlights",
   page_kpis: "Page Hero & KPIs",
+  about_page: "About & Contact Page",
+  xr_page: "XR Technologies Page",
 };
 
 const IGNORED_DIFF_KEYS = new Set([
@@ -84,6 +87,38 @@ const IGNORED_DIFF_KEYS = new Set([
 ]);
 
 const OBJECT_ID_RE = /^[a-f\d]{24}$/i;
+
+function isMediaFieldKey(key: string): boolean {
+  const lower = key.toLowerCase();
+  return (
+    lower === "imageid" ||
+    lower.endsWith("imageid") ||
+    lower.endsWith("videoid") ||
+    lower.endsWith("imageurl")
+  );
+}
+
+function resolveMediaDisplay(
+  value: unknown,
+  key: string,
+  resolvedMedia?: Record<string, ResolvedMediaInfo>,
+): { text: string; imageUrl: string | null } {
+  if (value === null || value === undefined || value === "") {
+    return { text: "No image", imageUrl: null };
+  }
+  const str = String(value);
+  const media = resolvedMedia?.[str];
+  if (media) {
+    return {
+      text: media.title || "Selected media",
+      imageUrl: media.imageUrl ?? null,
+    };
+  }
+  if (str.startsWith("http://") || str.startsWith("https://") || str.startsWith("/")) {
+    return { text: str.split("/").pop() || str, imageUrl: str };
+  }
+  return { text: formatDiffValue(value, key), imageUrl: null };
+}
 
 function formatFieldLabel(key: string): string {
   return key
@@ -161,6 +196,95 @@ function diffArrayItems(
   return out;
 }
 
+function diffNestedDataJson(
+  beforeObj: Record<string, unknown> | null,
+  afterObj: Record<string, unknown>,
+  prefix = "",
+): NonNullable<ChangeRequestItem["changes"]> {
+  const out: NonNullable<ChangeRequestItem["changes"]> = [];
+  const keys = Array.from(
+    new Set([...Object.keys(beforeObj ?? {}), ...Object.keys(afterObj)]),
+  );
+
+  for (const key of keys) {
+    if (IGNORED_DIFF_KEYS.has(key)) continue;
+    const bVal = beforeObj ? beforeObj[key] : undefined;
+    const aVal = afterObj[key];
+    if ((bVal ?? null) === null && (aVal ?? null) === null) continue;
+    if (JSON.stringify(bVal) === JSON.stringify(aVal)) continue;
+
+    const label = prefix ? `${prefix} · ${formatFieldLabel(key)}` : formatFieldLabel(key);
+
+    if (isMediaFieldKey(key)) {
+      const bMedia = resolveMediaDisplay(bVal, key);
+      const aMedia = resolveMediaDisplay(aVal, key);
+      out.push({
+        label,
+        before: beforeObj ? bMedia.text : undefined,
+        after: aMedia.text,
+        beforeImageUrl: beforeObj ? bMedia.imageUrl : null,
+        afterImageUrl: aMedia.imageUrl,
+      });
+    } else if (Array.isArray(aVal) || Array.isArray(bVal)) {
+      const bArr = Array.isArray(bVal) ? bVal : [];
+      const aArr = Array.isArray(aVal) ? aVal : [];
+      const max = Math.max(bArr.length, aArr.length);
+      for (let i = 0; i < max; i++) {
+        const bItem = bArr[i];
+        const aItem = aArr[i];
+        if (JSON.stringify(bItem) === JSON.stringify(aItem)) continue;
+        const itemName =
+          (aItem &&
+            typeof aItem === "object" &&
+            (((aItem as Record<string, unknown>).name as string) ||
+              ((aItem as Record<string, unknown>).title as string) ||
+              ((aItem as Record<string, unknown>).label as string))) ||
+          `#${i + 1}`;
+        const itemPrefix = `${label} (${itemName})`;
+        if (
+          aItem &&
+          typeof aItem === "object" &&
+          !Array.isArray(aItem) &&
+          (!bItem || (typeof bItem === "object" && !Array.isArray(bItem)))
+        ) {
+          out.push(
+            ...diffNestedDataJson(
+              (bItem as Record<string, unknown> | undefined) ?? null,
+              aItem as Record<string, unknown>,
+              itemPrefix,
+            ),
+          );
+        } else {
+          out.push({
+            label: itemPrefix,
+            before: bItem !== undefined ? formatDiffValue(bItem, key) : undefined,
+            after: aItem !== undefined ? formatDiffValue(aItem, key) : "Removed",
+          });
+        }
+      }
+    } else if (
+      aVal &&
+      typeof aVal === "object" &&
+      (!bVal || (typeof bVal === "object" && !Array.isArray(bVal)))
+    ) {
+      out.push(
+        ...diffNestedDataJson(
+          (bVal as Record<string, unknown> | undefined) ?? null,
+          aVal as Record<string, unknown>,
+          label,
+        ),
+      );
+    } else {
+      out.push({
+        label,
+        before: beforeObj ? formatDiffValue(bVal, key) : undefined,
+        after: formatDiffValue(aVal, key),
+      });
+    }
+  }
+  return out;
+}
+
 function mapApiRequest(r: ApiChangeRequest): ChangeRequestItem {
   const sectionMap: Record<string, ChangeRequestItem["section"]> = {
     case_studies: "Case Studies",
@@ -173,6 +297,8 @@ function mapApiRequest(r: ApiChangeRequest): ChangeRequestItem {
     hse_modules: "VR Safety Training",
     hse_high_consequence_drills: "VR Safety Training",
     page_kpis: "VR Safety Training",
+    about_page: "About & Contact",
+    xr_page: "XR Technologies",
   };
   const section = sectionMap[r.targetTable] ?? "Home Page";
   const actionMap = { create: "New", update: "Edit", delete: "Delete" } as const;
@@ -185,7 +311,7 @@ function mapApiRequest(r: ApiChangeRequest): ChangeRequestItem {
   const prev = r.previousRecord ?? null;
   const tableLabel = TABLE_LABELS[r.targetTable] ?? r.targetTable;
 
-  const titleVal =
+  let titleVal =
     (draft.name as string) ||
     (prev?.name as string) ||
     (draft.title as string) ||
@@ -205,7 +331,40 @@ function mapApiRequest(r: ApiChangeRequest): ChangeRequestItem {
   let summary = "";
   const changes: NonNullable<ChangeRequestItem["changes"]> = [];
 
-  if (r.targetTable === "industry_leaders" && r.action === "create") {
+  if (
+    (r.targetTable === "about_page" || r.targetTable === "xr_page") &&
+    draft.dataJson &&
+    typeof draft.dataJson === "object"
+  ) {
+    const prevJson =
+      prev?.dataJson && typeof prev.dataJson === "object"
+        ? (prev.dataJson as Record<string, unknown>)
+        : null;
+    const nextJson = draft.dataJson as Record<string, unknown>;
+    changes.push(...diffNestedDataJson(prevJson, nextJson));
+
+    // Show media/image changes first
+    changes.sort((a, b) => {
+      const aHasImg = a.afterImageUrl || a.beforeImageUrl ? 0 : 1;
+      const bHasImg = b.afterImageUrl || b.beforeImageUrl ? 0 : 1;
+      return aHasImg - bHasImg;
+    });
+
+    if (r.targetTable === "about_page") {
+      const changedSections = Array.from(
+        new Set(changes.map((c) => c.label.split(" · ")[0]?.trim()).filter(Boolean)),
+      );
+      const onlyContactOrOffice =
+        changedSections.length > 0 &&
+        changedSections.every((s) => s === "Contact" || s === "Office");
+      titleVal = onlyContactOrOffice ? "Contact & Office Updates" : "About & Contact Page";
+    }
+
+    summary =
+      changes.length > 0
+        ? `Updated ${changes.map((c) => c.label).slice(0, 3).join(", ")}${changes.length > 3 ? ` +${changes.length - 3} more` : ""}`
+        : `Updated ${tableLabel}`;
+  } else if (r.targetTable === "industry_leaders" && r.action === "create") {
     const pages: string[] = [];
     if (draft.showOnHome) pages.push("Home");
     if (draft.showOnHse) pages.push("VR Safety");
@@ -215,6 +374,14 @@ function mapApiRequest(r: ApiChangeRequest): ChangeRequestItem {
     summary = pages.length
       ? `New logo "${titleVal}" — show on ${pages.join(", ")}`
       : `New client logo "${titleVal}"`;
+    if (draft.logoImageId) {
+      const afterMedia = resolveMediaDisplay(draft.logoImageId, "logoImageId", r.resolvedMedia);
+      changes.push({
+        label: "Logo Image",
+        after: afterMedia.text,
+        afterImageUrl: afterMedia.imageUrl,
+      });
+    }
   } else if (r.action === "delete") {
     summary = `Delete "${titleVal}" from ${tableLabel}`;
   } else {
@@ -226,15 +393,35 @@ function mapApiRequest(r: ApiChangeRequest): ChangeRequestItem {
 
       if (r.action === "update" && prev) {
         const beforeVal = prev[key];
+        if ((beforeVal ?? null) === null && (nextVal ?? null) === null) continue;
         if (JSON.stringify(beforeVal) === JSON.stringify(nextVal)) continue;
 
-        if (Array.isArray(beforeVal) && Array.isArray(nextVal)) {
+        if (isMediaFieldKey(key)) {
+          const beforeMedia = resolveMediaDisplay(beforeVal, key, r.resolvedMedia);
+          const afterMedia = resolveMediaDisplay(nextVal, key, r.resolvedMedia);
+          changes.push({
+            label: formatFieldLabel(key),
+            before: beforeMedia.text,
+            after: afterMedia.text,
+            beforeImageUrl: beforeMedia.imageUrl,
+            afterImageUrl: afterMedia.imageUrl,
+          });
+        } else if (Array.isArray(beforeVal) && Array.isArray(nextVal)) {
           changes.push(...(diffArrayItems(key, beforeVal, nextVal) ?? []));
         } else {
           changes.push({
             label: formatFieldLabel(key),
             before: formatDiffValue(beforeVal, key),
             after: formatDiffValue(nextVal, key),
+          });
+        }
+      } else if (isMediaFieldKey(key)) {
+        if (nextVal !== null && nextVal !== undefined && nextVal !== "") {
+          const afterMedia = resolveMediaDisplay(nextVal, key, r.resolvedMedia);
+          changes.push({
+            label: formatFieldLabel(key),
+            after: afterMedia.text,
+            afterImageUrl: afterMedia.imageUrl,
           });
         }
       } else if (!OBJECT_ID_RE.test(String(nextVal ?? ""))) {
@@ -244,6 +431,13 @@ function mapApiRequest(r: ApiChangeRequest): ChangeRequestItem {
         });
       }
     }
+
+    // Show media/image changes first so reviewers immediately see what image was added/changed
+    changes.sort((a, b) => {
+      const aHasImg = a.afterImageUrl || a.beforeImageUrl ? 0 : 1;
+      const bHasImg = b.afterImageUrl || b.beforeImageUrl ? 0 : 1;
+      return aHasImg - bHasImg;
+    });
 
     summary =
       r.action === "create"
@@ -634,8 +828,12 @@ export function AdminStudio() {
               onSubmitDraft={handleSubmitDraft}
             />
           )}
-          {section === "xr-tech" && <XrCmsView onNotify={notify} />}
-          {section === "about" && <AboutCmsView onNotify={notify} />}
+          {section === "xr-tech" && (
+            <XrCmsView roleView={roleView} onNotify={notify} onSubmitDraft={handleSubmitDraft} />
+          )}
+          {section === "about" && (
+            <AboutCmsView roleView={roleView} onNotify={notify} onSubmitDraft={handleSubmitDraft} />
+          )}
           {section === "demo-requests" && <DemoRequestsView onNotify={notify} />}
           {section === "media" && <MediaLibraryView onNotify={notify} />}
           {section === "users" && roleView === "admin" && <UsersView onNotify={notify} />}

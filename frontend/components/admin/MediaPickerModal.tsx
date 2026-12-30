@@ -3,6 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { ImageIcon, Loader2, Search, Upload, X } from "lucide-react";
 import { INITIAL_MEDIA_ASSETS } from "./AdminState";
+import {
+  GENERAL_CROP_PRESETS,
+  ImageCropModal,
+  presetFromSpec,
+  type CropPreset,
+} from "./ImageCropModal";
 import { formatSpecHint, type ImageSpec } from "@frontend/lib/image-specs";
 import {
   fetchMediaAssets,
@@ -37,6 +43,8 @@ const FOLDER_FILTERS: { id: MediaFolder | "all"; label: string }[] = [
   { id: "hse_training", label: "VR Safety Training" },
   { id: "industries", label: "Industries" },
   { id: "case_study", label: "Case Studies" },
+  { id: "xr_tech", label: "XR Tech" },
+  { id: "about", label: "About" },
 ];
 
 export function MediaPickerModal({
@@ -44,12 +52,14 @@ export function MediaPickerModal({
   onClose,
   defaultFolder = "all",
   recommendedSpec,
+  cropPreset,
   onSelect,
 }: {
   open: boolean;
   onClose: () => void;
   defaultFolder?: MediaFolder | "all";
   recommendedSpec?: ImageSpec;
+  cropPreset?: CropPreset;
   onSelect: (asset: { id: string | null; imageUrl: string; title: string }) => void;
 }) {
   const [assets, setAssets] = useState<ApiMediaAsset[]>(FALLBACK_PICKER_ASSETS);
@@ -59,7 +69,21 @@ export function MediaPickerModal({
   const [folder, setFolder] = useState<MediaFolder | "all">(defaultFolder);
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [cropSession, setCropSession] = useState<{
+    src: string;
+    isObjectUrl: boolean;
+    fileName: string;
+    existingAsset?: ApiMediaAsset;
+    rawFile?: File;
+  } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const closeCropSession = () => {
+    setCropSession((prev) => {
+      if (prev?.isObjectUrl) URL.revokeObjectURL(prev.src);
+      return null;
+    });
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -90,13 +114,13 @@ export function MediaPickerModal({
   }, [open, defaultFolder]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || cropSession) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+  }, [open, cropSession, onClose]);
 
   if (!open) return null;
 
@@ -107,12 +131,13 @@ export function MediaPickerModal({
     return matchFolder && matchQuery;
   });
 
-  const handleUploadNew = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-    const targetFolder: MediaFolder =
-      folder !== "all" ? folder : defaultFolder !== "all" ? defaultFolder : "home";
+  const targetFolder: MediaFolder =
+    folder !== "all" ? folder : defaultFolder !== "all" ? defaultFolder : "home";
+
+  const effectivePreset: CropPreset =
+    cropPreset ?? (recommendedSpec ? presetFromSpec(recommendedSpec) : GENERAL_CROP_PRESETS[0]);
+
+  const uploadCroppedFile = async (file: File) => {
     setUploading(true);
     setError(null);
     try {
@@ -121,12 +146,24 @@ export function MediaPickerModal({
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
+      throw err;
     } finally {
       setUploading(false);
     }
   };
 
-  const handlePickAsset = async (asset: ApiMediaAsset) => {
+  const handleUploadNew = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const src = URL.createObjectURL(file);
+    setCropSession((prev) => {
+      if (prev?.isObjectUrl) URL.revokeObjectURL(prev.src);
+      return { src, isObjectUrl: true, fileName: file.name, rawFile: file };
+    });
+  };
+
+  const selectExistingAssetDirect = async (asset: ApiMediaAsset) => {
     if (!asset.imageUrl || selectingId) return;
 
     if (isMongoId(asset.id)) {
@@ -169,6 +206,16 @@ export function MediaPickerModal({
     }
   };
 
+  const handlePickAsset = (asset: ApiMediaAsset) => {
+    if (!asset.imageUrl || selectingId) return;
+    setCropSession({
+      src: asset.imageUrl,
+      isObjectUrl: false,
+      fileName: asset.title || "media-image.webp",
+      existingAsset: asset,
+    });
+  };
+
   return (
     <div
       onClick={onClose}
@@ -177,7 +224,7 @@ export function MediaPickerModal({
       <input
         ref={fileRef}
         type="file"
-        accept="image/webp"
+        accept="image/*"
         onChange={handleUploadNew}
         className="hidden"
       />
@@ -301,6 +348,37 @@ export function MediaPickerModal({
           )}
         </div>
       </div>
+
+      {cropSession && (
+        <ImageCropModal
+          open={Boolean(cropSession)}
+          imageSrc={cropSession.src}
+          fileName={cropSession.fileName}
+          preset={effectivePreset}
+          allowAspectSwitch={!cropPreset && !recommendedSpec}
+          allowUseOriginal={Boolean(
+            cropSession.existingAsset ||
+              (cropSession.rawFile &&
+                (cropSession.rawFile.type.toLowerCase() === "image/webp" ||
+                  cropSession.rawFile.name.toLowerCase().endsWith(".webp"))),
+          )}
+          onClose={closeCropSession}
+          onUseOriginal={async () => {
+            const existing = cropSession.existingAsset;
+            const rawFile = cropSession.rawFile;
+            closeCropSession();
+            if (existing) {
+              await selectExistingAssetDirect(existing);
+            } else if (rawFile) {
+              await uploadCroppedFile(rawFile);
+            }
+          }}
+          onConfirm={async (croppedFile) => {
+            await uploadCroppedFile(croppedFile);
+            closeCropSession();
+          }}
+        />
+      )}
     </div>
   );
 }

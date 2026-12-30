@@ -5,6 +5,7 @@ import {
   ArrowDown,
   ArrowUp,
   ChevronDown,
+  Crop,
   Eye,
   FolderOpen,
   ImagePlus,
@@ -20,6 +21,7 @@ import {
   type ChangeRequestItem,
   type LeaderRow,
 } from "./AdminState";
+import { ImageCropModal, presetFromSpec, type CropPreset } from "./ImageCropModal";
 import { MediaPickerModal } from "./MediaPickerModal";
 import { PagePreviewModal } from "./PagePreviewModal";
 import { formatSpecHint, IMAGE_SPECS } from "@frontend/lib/image-specs";
@@ -71,6 +73,8 @@ interface BlogItem {
   coverImageId?: string | null;
   redirectUrl: string;
   isPublished: boolean;
+  customOrder?: number | null;
+  publishedAt?: string | null;
 }
 
 const INITIAL_SOLUTIONS: SolutionItem[] = [
@@ -247,7 +251,7 @@ const INITIAL_BLOGS: BlogItem[] = [
 ];
 
 function LogoThumb({ row, large = false }: { row: LeaderRow; large?: boolean }) {
-  const sizeClass = large ? "h-[60px] w-[132px]" : "h-11 w-24";
+  const sizeClass = large ? "aspect-[16/7] w-[140px]" : "aspect-[16/7] w-28";
   if (row.logoUrl) {
     return (
       <div
@@ -304,6 +308,18 @@ export function HomeCmsView({
     kind: "logo" | "solution" | "blog";
     id: string;
   } | null>(null);
+  const [cropSession, setCropSession] = useState<{
+    src: string;
+    isObjectUrl: boolean;
+    fileName: string;
+    preset: CropPreset;
+    rawFile?: File;
+    target:
+      | { kind: "replace-logo"; id: string }
+      | { kind: "new-logo" }
+      | { kind: "solution"; id: string }
+      | { kind: "blog"; id: string };
+  } | null>(null);
   const [leaderImageIds, setLeaderImageIds] = useState<Record<string, string | null>>({});
   const [faqIds, setFaqIds] = useState<Record<number, string>>({});
 
@@ -338,8 +354,17 @@ export function HomeCmsView({
 
   // 6. Blogs
   const [blogs, setBlogs] = useState<BlogItem[]>(INITIAL_BLOGS);
-  const [blogSort, setBlogSort] = useState<"by_industry" | "by_date" | "custom">("by_industry");
+  const initialBlogsRef = useRef<BlogItem[]>(INITIAL_BLOGS);
+  const [deletedBlogIds, setDeletedBlogIds] = useState<string[]>([]);
+  const [blogSettingsId, setBlogSettingsId] = useState<string | null>(null);
+  const [blogSort, setBlogSort] = useState<"by_industry" | "by_date" | "custom">("by_date");
   const [blogIndustryFilter, setBlogIndustryFilter] = useState("HSE");
+  const [blogViewAllUrl, setBlogViewAllUrl] = useState("");
+  const initialBlogSettingsRef = useRef<{
+    sortMode: "by_industry" | "by_date" | "custom";
+    filterIndustry: string;
+    viewAllUrl: string;
+  }>({ sortMode: "by_date", filterIndustry: "HSE", viewAllUrl: "" });
 
   // File pickers
   const replaceLogoRef = useRef<HTMLInputElement>(null);
@@ -361,6 +386,7 @@ export function HomeCmsView({
       cmsList("home_testimonials"),
       cmsList("home_faqs"),
       cmsList("blogs"),
+      cmsList("homepage_blog_settings"),
       fetchMediaAssets(),
     ]).then(
       ([
@@ -371,6 +397,7 @@ export function HomeCmsView({
         dbTestimonials,
         dbFaqs,
         dbBlogs,
+        dbBlogSettings,
         mediaRows,
       ]) => {
       if (!active || dbLeaders === null) return;
@@ -456,9 +483,30 @@ export function HomeCmsView({
         setFaqIds(idMap);
       }
 
+      let activeSortMode: "by_industry" | "by_date" | "custom" = "by_date";
+      let activeIndustryFilter = "HSE";
+      if (dbBlogSettings && dbBlogSettings.length > 0) {
+        const s = dbBlogSettings[0];
+        setBlogSettingsId(String(s.id));
+        const mode = s.sortMode;
+        if (mode === "by_industry" || mode === "by_date" || mode === "custom") {
+          activeSortMode = mode;
+        }
+        activeIndustryFilter = String(s.filterIndustry ?? "HSE");
+        const activeViewAllUrl = String(s.viewAllUrl ?? "");
+        setBlogSort(activeSortMode);
+        setBlogIndustryFilter(activeIndustryFilter);
+        setBlogViewAllUrl(activeViewAllUrl);
+        initialBlogSettingsRef.current = {
+          sortMode: activeSortMode,
+          filterIndustry: activeIndustryFilter,
+          viewAllUrl: activeViewAllUrl,
+        };
+      }
+
       if (dbBlogs && dbBlogs.length > 0) {
-        setBlogs(
-          dbBlogs.slice(0, 3).map((r) => {
+        const loadedBlogs: BlogItem[] = dbBlogs
+          .map((r) => {
             const imgId = (r.coverImageId as string | null) ?? null;
             return {
               id: String(r.id),
@@ -468,9 +516,29 @@ export function HomeCmsView({
               imageUrl: (imgId && mediaUrlById.get(imgId)) || "/images/home/sol-hse.png",
               redirectUrl: String(r.redirectUrl ?? ""),
               isPublished: r.isPublished !== false,
+              customOrder: typeof r.customOrder === "number" ? r.customOrder : null,
+              publishedAt: r.publishedAt ? String(r.publishedAt) : null,
             };
-          }),
-        );
+          })
+          .sort((a, b) => {
+            const aTime = a.publishedAt ? new Date(a.publishedAt).getTime() : 0;
+            const bTime = b.publishedAt ? new Date(b.publishedAt).getTime() : 0;
+            if (activeSortMode === "custom") {
+              const aOrd = a.customOrder ?? Number.MAX_SAFE_INTEGER;
+              const bOrd = b.customOrder ?? Number.MAX_SAFE_INTEGER;
+              if (aOrd !== bOrd) return aOrd - bOrd;
+            } else if (activeSortMode === "by_industry" && activeIndustryFilter.trim()) {
+              const target = activeIndustryFilter.trim().toLowerCase();
+              const aMatch = a.industry.trim().toLowerCase() === target ? 0 : 1;
+              const bMatch = b.industry.trim().toLowerCase() === target ? 0 : 1;
+              if (aMatch !== bMatch) return aMatch - bMatch;
+            }
+            return bTime - aTime;
+          });
+        setBlogs(loadedBlogs);
+        initialBlogsRef.current = loadedBlogs;
+      } else {
+        initialBlogsRef.current = INITIAL_BLOGS;
       }
 
       // Merge all Case Studies (defaults + MongoDB custom/edited studies)
@@ -552,12 +620,38 @@ export function HomeCmsView({
     );
   };
 
-  const handleReplaceLogoPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    const targetId = replaceLogoTargetRef.current;
-    e.target.value = "";
-    if (!file || !targetId) return;
+  const closeCropSession = () => {
+    setCropSession((prev) => {
+      if (prev?.isObjectUrl) URL.revokeObjectURL(prev.src);
+      return null;
+    });
+  };
 
+  const openCropForFile = (
+    file: File,
+    preset: CropPreset,
+    target: NonNullable<typeof cropSession>["target"],
+  ) => {
+    const src = URL.createObjectURL(file);
+    setCropSession((prev) => {
+      if (prev?.isObjectUrl) URL.revokeObjectURL(prev.src);
+      return { src, isObjectUrl: true, fileName: file.name, preset, rawFile: file, target };
+    });
+  };
+
+  const openCropForUrl = (
+    url: string,
+    fileName: string,
+    preset: CropPreset,
+    target: NonNullable<typeof cropSession>["target"],
+  ) => {
+    setCropSession((prev) => {
+      if (prev?.isObjectUrl) URL.revokeObjectURL(prev.src);
+      return { src: url, isObjectUrl: false, fileName, preset, target };
+    });
+  };
+
+  const applyReplaceLogoFile = async (file: File, targetId: string) => {
     if (liveMode) {
       try {
         onNotify(`Uploading ${file.name} to S3...`);
@@ -585,9 +679,18 @@ export function HomeCmsView({
     onNotify(`Updated logo image (${file.name})`);
   };
 
-  const handleNewLogoPick = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleReplaceLogoPick = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    const targetId = replaceLogoTargetRef.current;
+    e.target.value = "";
+    if (!file || !targetId) return;
+    openCropForFile(file, presetFromSpec(IMAGE_SPECS.clientLogo), {
+      kind: "replace-logo",
+      id: targetId,
+    });
+  };
+
+  const applyNewLogoFile = (file: File) => {
     const url = URL.createObjectURL(file);
     objectUrlsRef.current.push(url);
     setNewLogoFile(file);
@@ -595,7 +698,13 @@ export function HomeCmsView({
     if (!newLogoName.trim()) {
       setNewLogoName(file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " "));
     }
+  };
+
+  const handleNewLogoPick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
     e.target.value = "";
+    if (!file) return;
+    openCropForFile(file, presetFromSpec(IMAGE_SPECS.clientLogo), { kind: "new-logo" });
   };
 
   const handleCreateLogo = async (e: FormEvent) => {
@@ -662,12 +771,7 @@ export function HomeCmsView({
     setAddLogoOpen(false);
   };
 
-  const handleSolutionImagePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    const targetId = solutionImgTargetRef.current;
-    e.target.value = "";
-    if (!file || !targetId) return;
-
+  const applySolutionImageFile = async (file: File, targetId: string) => {
     if (liveMode) {
       try {
         onNotify(`Uploading ${file.name} to S3...`);
@@ -690,12 +794,18 @@ export function HomeCmsView({
     onNotify(`Updated solution card image (${file.name})`);
   };
 
-  const handleBlogImagePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleSolutionImagePick = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    const targetId = blogImgTargetRef.current;
+    const targetId = solutionImgTargetRef.current;
     e.target.value = "";
     if (!file || !targetId) return;
+    openCropForFile(file, presetFromSpec(IMAGE_SPECS.solutionCard), {
+      kind: "solution",
+      id: targetId,
+    });
+  };
 
+  const applyBlogImageFile = async (file: File, targetId: string) => {
     if (liveMode) {
       try {
         onNotify(`Uploading ${file.name} to S3...`);
@@ -718,6 +828,17 @@ export function HomeCmsView({
       prev.map((b) => (b.id === targetId ? { ...b, imageUrl: url } : b)),
     );
     onNotify(`Updated blog background image (${file.name})`);
+  };
+
+  const handleBlogImagePick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const targetId = blogImgTargetRef.current;
+    e.target.value = "";
+    if (!file || !targetId) return;
+    openCropForFile(file, presetFromSpec(IMAGE_SPECS.blogBg), {
+      kind: "blog",
+      id: targetId,
+    });
   };
 
   const saveChanges = async (title: string, summary: string) => {
@@ -857,15 +978,38 @@ export function HomeCmsView({
         }
         setFaqIds(nextFaqIds);
       } else if (tab === "blogs") {
+        const initialById = new Map(initialBlogsRef.current.map((item) => [item.id, item]));
+        let savedCount = 0;
+
+        for (const oldId of deletedBlogIds) {
+          if (isMongoId(oldId)) {
+            const res = await cmsDelete("blogs", oldId);
+            if (res.mode === "queued") queued = true;
+            savedCount++;
+          }
+        }
+        setDeletedBlogIds([]);
+
         const nextBlogs = [...blogs];
         for (let i = 0; i < nextBlogs.length; i++) {
           const b = nextBlogs[i];
+          const orig = initialById.get(b.id);
+          const isChanged =
+            !orig ||
+            b.title !== orig.title ||
+            b.industry !== orig.industry ||
+            (b.coverImageId ?? null) !== (orig.coverImageId ?? null) ||
+            b.redirectUrl !== orig.redirectUrl ||
+            b.isPublished !== orig.isPublished;
+
+          if (!isChanged) continue;
+
           const payload = {
             title: b.title,
             industry: b.industry,
             coverImageId: b.coverImageId ?? null,
             redirectUrl: b.redirectUrl,
-            customOrder: i,
+            customOrder: orig ? (orig.customOrder ?? null) : i,
             isPublished: b.isPublished,
           };
           const res = isMongoId(b.id)
@@ -875,8 +1019,46 @@ export function HomeCmsView({
             nextBlogs[i] = { ...b, id: String(res.record.id) };
           }
           if (res.mode === "queued") queued = true;
+          savedCount++;
         }
+
+        const settingsChanged =
+          blogSort !== initialBlogSettingsRef.current.sortMode ||
+          (blogSort === "by_industry" &&
+            blogIndustryFilter.trim() !== initialBlogSettingsRef.current.filterIndustry.trim()) ||
+          blogViewAllUrl.trim() !== initialBlogSettingsRef.current.viewAllUrl.trim();
+
+        if (settingsChanged) {
+          const trimmedViewAll = blogViewAllUrl.trim();
+          const settingsPayload = {
+            sortMode: blogSort,
+            filterIndustry: blogSort === "by_industry" ? blogIndustryFilter.trim() || null : null,
+            displayLimit: 3,
+            viewAllUrl: trimmedViewAll || null,
+          };
+          const sRes =
+            blogSettingsId && isMongoId(blogSettingsId)
+              ? await cmsUpdate("homepage_blog_settings", blogSettingsId, settingsPayload)
+              : await cmsCreate("homepage_blog_settings", settingsPayload);
+          if (sRes.record?.id && !blogSettingsId) {
+            setBlogSettingsId(String(sRes.record.id));
+          }
+          if (sRes.mode === "queued") queued = true;
+          initialBlogSettingsRef.current = {
+            sortMode: blogSort,
+            filterIndustry: blogIndustryFilter,
+            viewAllUrl: trimmedViewAll,
+          };
+          savedCount++;
+        }
+
+        if (savedCount === 0) {
+          onNotify("No blog changes to save");
+          return;
+        }
+
         setBlogs(nextBlogs);
+        initialBlogsRef.current = nextBlogs;
       }
 
       if (queued) {
@@ -916,28 +1098,28 @@ export function HomeCmsView({
       <input
         ref={replaceLogoRef}
         type="file"
-        accept="image/webp"
+        accept="image/*"
         onChange={handleReplaceLogoPick}
         className="hidden"
       />
       <input
         ref={newLogoFileRef}
         type="file"
-        accept="image/webp"
+        accept="image/*"
         onChange={handleNewLogoPick}
         className="hidden"
       />
       <input
         ref={solutionImgRef}
         type="file"
-        accept="image/webp"
+        accept="image/*"
         onChange={handleSolutionImagePick}
         className="hidden"
       />
       <input
         ref={blogImgRef}
         type="file"
-        accept="image/webp"
+        accept="image/*"
         onChange={handleBlogImagePick}
         className="hidden"
       />
@@ -1098,6 +1280,24 @@ export function HomeCmsView({
                     <FolderOpen className="h-3.5 w-3.5" />
                   </button>
 
+                  {row.logoUrl && (
+                    <button
+                      type="button"
+                      title="Crop current logo image"
+                      onClick={() =>
+                        openCropForUrl(
+                          row.logoUrl!,
+                          `${row.companyName || "logo"}.webp`,
+                          presetFromSpec(IMAGE_SPECS.clientLogo),
+                          { kind: "replace-logo", id: row.id },
+                        )
+                      }
+                      className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[#a855f7]/40 bg-[#a855f7]/10 text-[#d8b4fe] transition hover:border-[#a855f7]"
+                    >
+                      <Crop className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+
                   {confirmDeleteId === row.id ? (
                     <div className="flex items-center gap-1">
                       <button
@@ -1185,7 +1385,7 @@ export function HomeCmsView({
                     solutionImgTargetRef.current = sol.id;
                     solutionImgRef.current?.click();
                   }}
-                  className="group relative h-40 w-full cursor-pointer overflow-hidden rounded-xl border border-[#1e2949] bg-[#060a1b]"
+                  className="group relative aspect-[16/9] w-full cursor-pointer overflow-hidden rounded-xl border border-[#1e2949] bg-[#060a1b]"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
@@ -1198,14 +1398,34 @@ export function HomeCmsView({
                     Change Image
                   </span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setPickerTarget({ kind: "solution", id: sol.id })}
-                  className="mt-2 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#1e2949] bg-[#060a1b] px-2.5 py-1.5 text-[11px] font-medium text-[#cbd5e1] transition hover:border-[#22d3ee] hover:text-white"
-                >
-                  <FolderOpen className="h-3 w-3 text-[#22d3ee]" />
-                  Pick from Media Library
-                </button>
+                <div className="mt-2 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPickerTarget({ kind: "solution", id: sol.id })}
+                    className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#1e2949] bg-[#060a1b] px-2.5 py-1.5 text-[11px] font-medium text-[#cbd5e1] transition hover:border-[#22d3ee] hover:text-white"
+                  >
+                    <FolderOpen className="h-3 w-3 text-[#22d3ee]" />
+                    Pick from Media Library
+                  </button>
+                  {sol.imageUrl && (
+                    <button
+                      type="button"
+                      title="Crop current image"
+                      onClick={() =>
+                        openCropForUrl(
+                          sol.imageUrl,
+                          `${sol.title || "solution"}.webp`,
+                          presetFromSpec(IMAGE_SPECS.solutionCard),
+                          { kind: "solution", id: sol.id },
+                        )
+                      }
+                      className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-[#a855f7]/40 bg-[#a855f7]/10 px-2.5 py-1.5 text-[11px] font-medium text-[#d8b4fe] transition hover:border-[#a855f7]"
+                    >
+                      <Crop className="h-3 w-3" />
+                      Crop
+                    </button>
+                  )}
+                </div>
                 <p className="mt-1.5 text-center text-[10px] text-[#94a3b8]">
                   {formatSpecHint(IMAGE_SPECS.solutionCard)}
                 </p>
@@ -1618,6 +1838,24 @@ export function HomeCmsView({
                 />
               )}
             </div>
+
+            <div className="mt-4 border-t border-[#1e2949] pt-4">
+              <label className="block space-y-1.5">
+                <span className="text-xs font-semibold text-white">
+                  “View All Blogs” Redirect Link
+                </span>
+                <input
+                  type="text"
+                  value={blogViewAllUrl}
+                  onChange={(e) => setBlogViewAllUrl(e.target.value)}
+                  placeholder="e.g. https://mysticalproductions.com/blogs or /case-studies"
+                  className="h-9 w-full rounded-xl border border-[#1e2949] bg-[#060a1b] px-3.5 text-xs text-white placeholder:text-[#64748b] focus:border-[#22d3ee] focus:outline-none"
+                />
+                <span className="block text-[11px] text-[#94a3b8]">
+                  Controls where the “View All Blogs →” link on the Home Page redirects. External URLs open in a new tab.
+                </span>
+              </label>
+            </div>
           </div>
 
           <div className="rounded-2xl border border-[#1e2949] bg-[#0b1129] p-5">
@@ -1625,7 +1863,7 @@ export function HomeCmsView({
               <div>
                 <h2 className="text-sm font-semibold text-white">Published Insights</h2>
                 <p className="mt-0.5 text-xs text-[#94a3b8]">
-                  Up to 3 featured blogs on the Home Page ({blogs.length}/3). Edit any card below.
+                  Up to 3 featured blogs appear on the Home Page ({blogs.length} in database). Edit or delete any card below.
                 </p>
               </div>
               {blogs.length < 3 && (
@@ -1651,6 +1889,11 @@ export function HomeCmsView({
                 </button>
               )}
             </div>
+            {blogs.length > 3 && (
+              <div className="mt-3 rounded-xl border border-[#f59e0b]/40 bg-[#f59e0b]/10 px-3.5 py-2.5 text-xs text-[#fcd34d]">
+                {blogs.length} blogs exist in the database, so only the top 3 are shown on the live Home Page. Delete any extra/duplicate blogs below and save.
+              </div>
+            )}
             <div className="mt-4 space-y-3">
               {blogs.map((b) => (
                 <div
@@ -1665,7 +1908,7 @@ export function HomeCmsView({
                         blogImgTargetRef.current = b.id;
                         blogImgRef.current?.click();
                       }}
-                      className="group relative h-20 w-full cursor-pointer overflow-hidden rounded-lg border border-[#1e2949] bg-[#0b1129]"
+                      className="group relative aspect-[16/10] w-full cursor-pointer overflow-hidden rounded-lg border border-[#1e2949] bg-[#0b1129]"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
@@ -1678,14 +1921,34 @@ export function HomeCmsView({
                         BG Image
                       </span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setPickerTarget({ kind: "blog", id: b.id })}
-                      className="inline-flex w-full cursor-pointer items-center justify-center gap-1 rounded-lg border border-[#1e2949] bg-[#0b1129] px-2 py-1 text-[10px] font-medium text-[#cbd5e1] transition hover:border-[#22d3ee] hover:text-white"
-                    >
-                      <FolderOpen className="h-3 w-3 text-[#22d3ee]" />
-                      Media Library
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setPickerTarget({ kind: "blog", id: b.id })}
+                        className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg border border-[#1e2949] bg-[#0b1129] px-2 py-1 text-[10px] font-medium text-[#cbd5e1] transition hover:border-[#22d3ee] hover:text-white"
+                      >
+                        <FolderOpen className="h-3 w-3 text-[#22d3ee]" />
+                        Library
+                      </button>
+                      {b.imageUrl && (
+                        <button
+                          type="button"
+                          title="Crop blog image"
+                          onClick={() =>
+                            openCropForUrl(
+                              b.imageUrl,
+                              `${b.title || "blog"}.webp`,
+                              presetFromSpec(IMAGE_SPECS.blogBg),
+                              { kind: "blog", id: b.id },
+                            )
+                          }
+                          className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-[#a855f7]/40 bg-[#a855f7]/10 px-2 py-1 text-[10px] font-medium text-[#d8b4fe] transition hover:border-[#a855f7]"
+                        >
+                          <Crop className="h-3 w-3" />
+                          Crop
+                        </button>
+                      )}
+                    </div>
                     <p className="text-center text-[10px] text-[#94a3b8]">
                       {IMAGE_SPECS.blogBg.width} × {IMAGE_SPECS.blogBg.height} px ({IMAGE_SPECS.blogBg.ratioLabel})
                     </p>
@@ -1737,7 +2000,12 @@ export function HomeCmsView({
                     <button
                       type="button"
                       title="Delete blog"
-                      onClick={() => setBlogs((prev) => prev.filter((item) => item.id !== b.id))}
+                      onClick={() => {
+                        if (isMongoId(b.id)) {
+                          setDeletedBlogIds((prev) => (prev.includes(b.id) ? prev : [...prev, b.id]));
+                        }
+                        setBlogs((prev) => prev.filter((item) => item.id !== b.id));
+                      }}
                       className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[#1e2949] bg-[#0b1129] text-[#94a3b8] hover:text-[#fda4af]"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -1910,6 +2178,42 @@ export function HomeCmsView({
           }
         }}
       />
+
+      {cropSession && (
+        <ImageCropModal
+          open={Boolean(cropSession)}
+          imageSrc={cropSession.src}
+          fileName={cropSession.fileName}
+          preset={cropSession.preset}
+          allowUseOriginal={Boolean(
+            cropSession.rawFile &&
+              (cropSession.rawFile.type.toLowerCase() === "image/webp" ||
+                cropSession.rawFile.name.toLowerCase().endsWith(".webp")),
+          )}
+          onClose={closeCropSession}
+          onUseOriginal={async () => {
+            if (!cropSession.rawFile) {
+              closeCropSession();
+              return;
+            }
+            const file = cropSession.rawFile;
+            const target = cropSession.target;
+            closeCropSession();
+            if (target.kind === "replace-logo") await applyReplaceLogoFile(file, target.id);
+            else if (target.kind === "new-logo") applyNewLogoFile(file);
+            else if (target.kind === "solution") await applySolutionImageFile(file, target.id);
+            else if (target.kind === "blog") await applyBlogImageFile(file, target.id);
+          }}
+          onConfirm={async (croppedFile) => {
+            const target = cropSession.target;
+            if (target.kind === "replace-logo") await applyReplaceLogoFile(croppedFile, target.id);
+            else if (target.kind === "new-logo") applyNewLogoFile(croppedFile);
+            else if (target.kind === "solution") await applySolutionImageFile(croppedFile, target.id);
+            else if (target.kind === "blog") await applyBlogImageFile(croppedFile, target.id);
+            closeCropSession();
+          }}
+        />
+      )}
 
       {/* Live Preview Modal */}
       <PagePreviewModal

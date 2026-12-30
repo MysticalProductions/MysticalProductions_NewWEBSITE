@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ArrowUpRight,
   CheckCircle2,
+  Crop,
   Eye,
   FolderOpen,
   Loader2,
@@ -13,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import type { AdminRoleView, ChangeRequestItem } from "./AdminState";
+import { ImageCropModal, presetFromSpec, type CropPreset } from "./ImageCropModal";
 import { MediaPickerModal } from "./MediaPickerModal";
 import { PagePreviewModal } from "./PagePreviewModal";
 import { formatSpecHint, IMAGE_SPECS } from "@frontend/lib/image-specs";
@@ -489,6 +491,20 @@ export function HseIndustriesView({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [heroPickerOpen, setHeroPickerOpen] = useState(false);
+  const [cropSession, setCropSession] = useState<{
+    src: string;
+    isObjectUrl: boolean;
+    fileName: string;
+    preset: CropPreset;
+    target: { kind: "hero" } | { kind: "module"; id: string };
+  } | null>(null);
+
+  const closeCropSession = () => {
+    setCropSession((prev) => {
+      if (prev?.isObjectUrl) URL.revokeObjectURL(prev.src);
+      return null;
+    });
+  };
 
   const [newName, setNewName] = useState("");
   const [newSubtitle, setNewSubtitle] = useState("");
@@ -718,11 +734,7 @@ export function HseIndustriesView({
     );
   };
 
-  const handleHeroImagePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-
+  const uploadHeroFile = async (file: File) => {
     if (liveMode) {
       try {
         onNotify(`Uploading ${file.name} to S3...`);
@@ -732,7 +744,7 @@ export function HseIndustriesView({
           `${current.name} Hero`,
         );
         updateCurrent({ heroImageUrl: publicUrl, heroImageId: asset.id });
-        onNotify("Uploaded industry hero image to S3");
+        onNotify("Uploaded industry hero media to S3");
       } catch (err) {
         onNotify(err instanceof Error ? err.message : "Image upload failed");
       }
@@ -742,15 +754,33 @@ export function HseIndustriesView({
     const url = URL.createObjectURL(file);
     objectUrlsRef.current.push(url);
     updateCurrent({ heroImageUrl: url });
-    onNotify(`Updated hero image (${file.name})`);
+    onNotify(`Updated hero media (${file.name})`);
   };
 
-  const handleModuleImagePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleHeroImagePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    const modId = moduleImgTargetRef.current;
     e.target.value = "";
-    if (!file || !modId) return;
+    if (!file) return;
 
+    if (file.type.startsWith("video/")) {
+      await uploadHeroFile(file);
+      return;
+    }
+
+    const src = URL.createObjectURL(file);
+    setCropSession((prev) => {
+      if (prev?.isObjectUrl) URL.revokeObjectURL(prev.src);
+      return {
+        src,
+        isObjectUrl: true,
+        fileName: file.name,
+        preset: presetFromSpec(IMAGE_SPECS.industryHero),
+        target: { kind: "hero" },
+      };
+    });
+  };
+
+  const uploadModuleFile = async (file: File, modId: string) => {
     if (liveMode) {
       try {
         onNotify(`Uploading ${file.name} to S3...`);
@@ -773,6 +803,25 @@ export function HseIndustriesView({
       modules: current.modules.map((m) => (m.id === modId ? { ...m, imageUrl: url } : m)),
     });
     onNotify("Updated module image");
+  };
+
+  const handleModuleImagePick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const modId = moduleImgTargetRef.current;
+    e.target.value = "";
+    if (!file || !modId) return;
+
+    const src = URL.createObjectURL(file);
+    setCropSession((prev) => {
+      if (prev?.isObjectUrl) URL.revokeObjectURL(prev.src);
+      return {
+        src,
+        isObjectUrl: true,
+        fileName: file.name,
+        preset: presetFromSpec(IMAGE_SPECS.hseModule),
+        target: { kind: "module", id: modId },
+      };
+    });
   };
 
   const handleCreateIndustry = (e: FormEvent) => {
@@ -1036,14 +1085,14 @@ export function HseIndustriesView({
       <input
         ref={heroImgRef}
         type="file"
-        accept="image/webp,video/*"
+        accept="image/*,video/*"
         onChange={handleHeroImagePick}
         className="hidden"
       />
       <input
         ref={moduleImgRef}
         type="file"
-        accept="image/webp"
+        accept="image/*"
         onChange={handleModuleImagePick}
         className="hidden"
       />
@@ -1200,7 +1249,7 @@ export function HseIndustriesView({
                 <button
                   type="button"
                   onClick={() => heroImgRef.current?.click()}
-                  className="group relative mt-1.5 h-48 w-full cursor-pointer overflow-hidden rounded-xl border border-[#1e2949] bg-[#060a1b]"
+                  className="group relative mt-1.5 aspect-[16/9] w-full cursor-pointer overflow-hidden rounded-xl border border-[#1e2949] bg-[#060a1b]"
                 >
                   {/\.(mp4|webm|mov)(\?|$)/i.test(current.heroImageUrl) ? (
                     <video
@@ -1223,14 +1272,35 @@ export function HseIndustriesView({
                     Upload Photo / Video
                   </span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setHeroPickerOpen(true)}
-                  className="mt-2 inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#1e2949] bg-[#060a1b] px-3 py-1.5 text-xs font-medium text-[#cbd5e1] transition hover:border-[#22d3ee] hover:text-white"
-                >
-                  <FolderOpen className="h-3.5 w-3.5 text-[#22d3ee]" />
-                  Pick from Media Library
-                </button>
+                <div className="mt-2 flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setHeroPickerOpen(true)}
+                    className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#1e2949] bg-[#060a1b] px-3 py-1.5 text-xs font-medium text-[#cbd5e1] transition hover:border-[#22d3ee] hover:text-white"
+                  >
+                    <FolderOpen className="h-3.5 w-3.5 text-[#22d3ee]" />
+                    Pick from Media Library
+                  </button>
+                  {current.heroImageUrl && !/\.(mp4|webm|mov)(\?|$)/i.test(current.heroImageUrl) && (
+                    <button
+                      type="button"
+                      title="Crop current hero image"
+                      onClick={() =>
+                        setCropSession({
+                          src: current.heroImageUrl,
+                          isObjectUrl: false,
+                          fileName: `${current.slug || "industry"}-hero.webp`,
+                          preset: presetFromSpec(IMAGE_SPECS.industryHero),
+                          target: { kind: "hero" },
+                        })
+                      }
+                      className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-[#a855f7]/40 bg-[#a855f7]/10 px-2.5 py-1.5 text-xs font-medium text-[#d8b4fe] transition hover:border-[#a855f7]"
+                    >
+                      <Crop className="h-3.5 w-3.5" />
+                      Crop
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="grid gap-3.5 sm:grid-cols-2 lg:col-span-8">
@@ -1799,6 +1869,22 @@ export function HseIndustriesView({
           onNotify(`Selected "${asset.title}" from Media Library`);
         }}
       />
+
+      {cropSession && (
+        <ImageCropModal
+          open={Boolean(cropSession)}
+          imageSrc={cropSession.src}
+          fileName={cropSession.fileName}
+          preset={cropSession.preset}
+          onClose={closeCropSession}
+          onConfirm={async (croppedFile) => {
+            const target = cropSession.target;
+            if (target.kind === "hero") await uploadHeroFile(croppedFile);
+            else await uploadModuleFile(croppedFile, target.id);
+            closeCropSession();
+          }}
+        />
+      )}
 
       {/* Full Live Preview Modal */}
       <PagePreviewModal

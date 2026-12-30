@@ -234,7 +234,8 @@ export default async function AboutPage() {
                         src={mentor.imageUrl}
                         alt={mentor.name}
                         fill
-                        className="object-cover transition duration-300 group-hover:scale-105"
+                        sizes="(max-width: 640px) 100vw, 290px"
+                        className="object-cover object-top transition duration-300 group-hover:scale-105"
                       />
                     ) : (
                       <div className="flex h-20 w-20 items-center justify-center rounded-full border border-[#e11d9a]/40 bg-[#e11d9a]/10 text-[#e11d9a]">
@@ -309,7 +310,8 @@ export default async function AboutPage() {
                         src={founder.imageUrl}
                         alt={founder.name}
                         fill
-                        className="object-cover transition duration-300 group-hover:scale-105"
+                        sizes="(max-width: 640px) 100vw, 260px"
+                        className="object-cover object-top transition duration-300 group-hover:scale-105"
                       />
                     ) : (
                       <div className="flex h-20 w-20 items-center justify-center rounded-full border border-[#22d3ee]/40 bg-[#22d3ee]/10 text-[#22d3ee]">

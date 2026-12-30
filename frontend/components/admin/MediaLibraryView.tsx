@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Eye, Film, ImageIcon, Loader2, Sparkles, Trash2, Upload, X } from "lucide-react";
 import { INITIAL_MEDIA_ASSETS, type MediaAssetItem } from "./AdminState";
+import { GENERAL_CROP_PRESETS, ImageCropModal } from "./ImageCropModal";
 import {
   deleteMediaAsset,
   fetchMediaAssets,
@@ -60,6 +61,18 @@ export function MediaLibraryView({ onNotify }: { onNotify: (msg: string) => void
   const [category, setCategory] = useState<string>("all");
   const [previewItem, setPreviewItem] = useState<MediaAssetItem | null>(null);
   const [pendingUpload, setPendingUpload] = useState<PendingUpload | null>(null);
+  const [cropSession, setCropSession] = useState<{
+    src: string;
+    fileName: string;
+    rawFile: File;
+  } | null>(null);
+
+  const closeCropSession = () => {
+    setCropSession((prev) => {
+      if (prev) URL.revokeObjectURL(prev.src);
+      return null;
+    });
+  };
   const fileRef = useRef<HTMLInputElement>(null);
   const objectUrlsRef = useRef<string[]>([]);
 
@@ -108,12 +121,9 @@ export function MediaLibraryView({ onNotify }: { onNotify: (msg: string) => void
   const filtered =
     category === "all" ? assets : assets.filter((a) => a.category === category);
 
-  const handleFilePick = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const stagePendingUpload = (file: File) => {
     const isVideo = file.type.startsWith("video/");
     const objectUrl = URL.createObjectURL(file);
-
     setPendingUpload({
       file,
       filename: file.name,
@@ -121,7 +131,21 @@ export function MediaLibraryView({ onNotify }: { onNotify: (msg: string) => void
       previewUrl: objectUrl,
       category: (category === "all" ? "home" : category) as MediaAssetItem["category"],
     });
+  };
+
+  const handleFilePick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
     e.target.value = "";
+    if (!file) return;
+    if (file.type.startsWith("video/") || file.name.toLowerCase().endsWith(".svg")) {
+      stagePendingUpload(file);
+      return;
+    }
+    const src = URL.createObjectURL(file);
+    setCropSession((prev) => {
+      if (prev) URL.revokeObjectURL(prev.src);
+      return { src, fileName: file.name, rawFile: file };
+    });
   };
 
   const cancelPendingUpload = () => {
@@ -211,7 +235,7 @@ export function MediaLibraryView({ onNotify }: { onNotify: (msg: string) => void
       <input
         ref={fileRef}
         type="file"
-        accept="image/webp,video/mp4,video/webm"
+        accept="image/*,video/mp4,video/webm"
         onChange={handleFilePick}
         className="hidden"
       />
@@ -510,6 +534,31 @@ export function MediaLibraryView({ onNotify }: { onNotify: (msg: string) => void
             </div>
           </div>
         </div>
+      )}
+
+      {cropSession && (
+        <ImageCropModal
+          open={Boolean(cropSession)}
+          imageSrc={cropSession.src}
+          fileName={cropSession.fileName}
+          preset={GENERAL_CROP_PRESETS[0]}
+          allowAspectSwitch
+          allowUseOriginal={
+            cropSession.rawFile.type.toLowerCase() === "image/webp" ||
+            cropSession.rawFile.name.toLowerCase().endsWith(".webp")
+          }
+          confirmLabel="Crop & Continue"
+          onClose={closeCropSession}
+          onUseOriginal={() => {
+            const raw = cropSession.rawFile;
+            closeCropSession();
+            stagePendingUpload(raw);
+          }}
+          onConfirm={(croppedFile) => {
+            closeCropSession();
+            stagePendingUpload(croppedFile);
+          }}
+        />
       )}
     </div>
   );

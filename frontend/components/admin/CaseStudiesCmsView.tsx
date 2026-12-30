@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
+  Crop,
   Eye,
   FolderOpen,
   Loader2,
@@ -13,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import type { AdminRoleView, ChangeRequestItem } from "./AdminState";
+import { ImageCropModal, presetFromSpec, type CropPreset } from "./ImageCropModal";
 import { MediaPickerModal } from "./MediaPickerModal";
 import { PageHeroEditorCard, type EditablePageHero } from "./PageHeroEditorCard";
 import { PagePreviewModal } from "./PagePreviewModal";
@@ -33,7 +35,6 @@ type CaseSubTab = "hero" | "challenge-solution" | "highlights" | "tech-cta";
 interface HighlightItem {
   id: string;
   title: string;
-  description: string;
   imageId?: string | null;
   imageUrl: string;
 }
@@ -132,25 +133,21 @@ const DEFAULT_HIGHLIGHTS: HighlightItem[] = [
   {
     id: "hl-1",
     title: "Tactile LOTO Isolation",
-    description: "Execute lock placement, tag verification & zero-energy voltage checks in order.",
     imageUrl: "/images/case-studies/cs-loto.png",
   },
   {
     id: "hl-2",
     title: "1:1 Facility Digital Twin",
-    description: "Explore transformers, switchgear & isolation barriers safely at full scale.",
     imageUrl: "/images/industries/card-power.png",
   },
   {
     id: "hl-3",
     title: "Arc-Flash PPE Grading",
-    description: "Verify insulated gloves, arc suits & approach boundaries before energizing.",
     imageUrl: "/images/hse/video-preview.png",
   },
   {
     id: "hl-4",
     title: "SCORM & Shift Dashboard",
-    description: "Export objective pass rates and mistake logs straight to enterprise LMS.",
     imageUrl: "/images/hse/hero-viewport.png",
   },
 ];
@@ -479,6 +476,24 @@ export function CaseStudiesCmsView({
   const [pickerTarget, setPickerTarget] = useState<
     { kind: "cover" } | { kind: "highlight"; id: string } | { kind: "tech"; index: number } | null
   >(null);
+  const [cropSession, setCropSession] = useState<{
+    src: string;
+    isObjectUrl: boolean;
+    fileName: string;
+    preset: CropPreset;
+    rawFile?: File;
+    target:
+      | { kind: "cover" }
+      | { kind: "highlight"; id: string }
+      | { kind: "tech"; index: number };
+  } | null>(null);
+
+  const closeCropSession = () => {
+    setCropSession((prev) => {
+      if (prev?.isObjectUrl) URL.revokeObjectURL(prev.src);
+      return null;
+    });
+  };
 
   // Add modal state
   const [newHeading, setNewHeading] = useState("");
@@ -568,7 +583,6 @@ export function CaseStudiesCmsView({
               return {
                 id: String(h.id),
                 title: String(h.title ?? ""),
-                description: String(h.description ?? ""),
                 imageId: imgId,
                 imageUrl: (imgId && mediaMap.get(imgId)) || "/images/case-studies/cs-loto.png",
               };
@@ -646,10 +660,7 @@ export function CaseStudiesCmsView({
     );
   };
 
-  const handleCoverPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
+  const uploadCoverFile = async (file: File) => {
     const isVideo = file.type.startsWith("video/");
 
     if (liveMode) {
@@ -689,12 +700,29 @@ export function CaseStudiesCmsView({
     }
   };
 
-  const handleHighlightImgPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleCoverPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    const hlId = highlightTargetRef.current;
     e.target.value = "";
-    if (!file || !hlId) return;
+    if (!file) return;
+    if (file.type.startsWith("video/")) {
+      await uploadCoverFile(file);
+      return;
+    }
+    const src = URL.createObjectURL(file);
+    setCropSession((prev) => {
+      if (prev?.isObjectUrl) URL.revokeObjectURL(prev.src);
+      return {
+        src,
+        isObjectUrl: true,
+        fileName: file.name,
+        preset: presetFromSpec(IMAGE_SPECS.caseStudyCover),
+        rawFile: file,
+        target: { kind: "cover" },
+      };
+    });
+  };
 
+  const uploadHighlightFile = async (file: File, hlId: string) => {
     if (liveMode) {
       try {
         onNotify(`Uploading ${file.name} to S3...`);
@@ -719,12 +747,26 @@ export function CaseStudiesCmsView({
     onNotify("Updated highlight image");
   };
 
-  const handleTechImgPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleHighlightImgPick = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    const idx = techTargetIdxRef.current;
+    const hlId = highlightTargetRef.current;
     e.target.value = "";
-    if (!file || idx === null) return;
+    if (!file || !hlId) return;
+    const src = URL.createObjectURL(file);
+    setCropSession((prev) => {
+      if (prev?.isObjectUrl) URL.revokeObjectURL(prev.src);
+      return {
+        src,
+        isObjectUrl: true,
+        fileName: file.name,
+        preset: presetFromSpec(IMAGE_SPECS.caseStudyHighlight),
+        rawFile: file,
+        target: { kind: "highlight", id: hlId },
+      };
+    });
+  };
 
+  const uploadTechFile = async (file: File, idx: number) => {
     if (liveMode) {
       try {
         onNotify(`Uploading ${file.name} to S3...`);
@@ -747,6 +789,25 @@ export function CaseStudiesCmsView({
       techStack: current.techStack.map((t, i) => (i === idx ? { ...t, imageUrl: url } : t)),
     });
     onNotify("Updated tech logo");
+  };
+
+  const handleTechImgPick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const idx = techTargetIdxRef.current;
+    e.target.value = "";
+    if (!file || idx === null) return;
+    const src = URL.createObjectURL(file);
+    setCropSession((prev) => {
+      if (prev?.isObjectUrl) URL.revokeObjectURL(prev.src);
+      return {
+        src,
+        isObjectUrl: true,
+        fileName: file.name,
+        preset: presetFromSpec(IMAGE_SPECS.techLogo),
+        rawFile: file,
+        target: { kind: "tech", index: idx },
+      };
+    });
   };
 
   const handleCreateStudy = (e: FormEvent) => {
@@ -929,7 +990,6 @@ export function CaseStudiesCmsView({
           const hlPayload = {
             caseStudyId: savedId,
             title: h.title,
-            description: h.description,
             imageId: h.imageId ?? null,
             sortOrder: i,
           };
@@ -1025,21 +1085,21 @@ export function CaseStudiesCmsView({
       <input
         ref={coverImgRef}
         type="file"
-        accept="image/webp,video/*"
+        accept="image/*,video/*"
         onChange={handleCoverPick}
         className="hidden"
       />
       <input
         ref={highlightImgRef}
         type="file"
-        accept="image/webp"
+        accept="image/*"
         onChange={handleHighlightImgPick}
         className="hidden"
       />
       <input
         ref={techImgRef}
         type="file"
-        accept="image/webp"
+        accept="image/*"
         onChange={handleTechImgPick}
         className="hidden"
       />
@@ -1286,7 +1346,7 @@ export function CaseStudiesCmsView({
                 <button
                   type="button"
                   onClick={() => coverImgRef.current?.click()}
-                  className="group relative mt-1.5 h-48 w-full cursor-pointer overflow-hidden rounded-xl border border-[#1e2949] bg-[#060a1b]"
+                  className="group relative mt-1.5 aspect-[16/10] w-full cursor-pointer overflow-hidden rounded-xl border border-[#1e2949] bg-[#060a1b]"
                 >
                   {current.heroVideoUrl ? (
                     <video
@@ -1318,6 +1378,25 @@ export function CaseStudiesCmsView({
                     <FolderOpen className="h-3.5 w-3.5 text-[#22d3ee]" />
                     Media Library
                   </button>
+                  {!current.heroVideoUrl && current.coverImageUrl && (
+                    <button
+                      type="button"
+                      title="Crop current cover image"
+                      onClick={() =>
+                        setCropSession({
+                          src: current.coverImageUrl,
+                          isObjectUrl: false,
+                          fileName: `${current.slug || "case-study"}-cover.webp`,
+                          preset: presetFromSpec(IMAGE_SPECS.caseStudyCover),
+                          target: { kind: "cover" },
+                        })
+                      }
+                      className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-[#a855f7]/40 bg-[#a855f7]/10 px-2.5 py-1.5 text-xs font-medium text-[#d8b4fe] transition hover:border-[#a855f7]"
+                    >
+                      <Crop className="h-3.5 w-3.5" />
+                      Crop
+                    </button>
+                  )}
                   {current.heroVideoUrl && (
                     <button
                       type="button"
@@ -1610,7 +1689,6 @@ export function CaseStudiesCmsView({
                     {
                       id: `hl-${Date.now()}`,
                       title: "New Highlight",
-                      description: "Short explanation of this feature.",
                       imageUrl: "/images/case-studies/cs-loto.png",
                     },
                   ],
@@ -1635,7 +1713,7 @@ export function CaseStudiesCmsView({
                     highlightTargetRef.current = h.id;
                     highlightImgRef.current?.click();
                   }}
-                  className="group relative h-36 w-full cursor-pointer overflow-hidden bg-[#060a1b]"
+                  className="group relative aspect-[16/9] w-full cursor-pointer overflow-hidden bg-[#060a1b]"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
@@ -1649,14 +1727,35 @@ export function CaseStudiesCmsView({
                   </span>
                 </button>
                 <div className="space-y-2.5 p-4">
-                  <button
-                    type="button"
-                    onClick={() => setPickerTarget({ kind: "highlight", id: h.id })}
-                    className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#1e2949] bg-[#060a1b] px-2.5 py-1.5 text-[11px] font-medium text-[#cbd5e1] transition hover:border-[#22d3ee] hover:text-white"
-                  >
-                    <FolderOpen className="h-3 w-3 text-[#22d3ee]" />
-                    Pick from Media Library
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPickerTarget({ kind: "highlight", id: h.id })}
+                      className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#1e2949] bg-[#060a1b] px-2.5 py-1.5 text-[11px] font-medium text-[#cbd5e1] transition hover:border-[#22d3ee] hover:text-white"
+                    >
+                      <FolderOpen className="h-3 w-3 text-[#22d3ee]" />
+                      Pick from Media Library
+                    </button>
+                    {h.imageUrl && (
+                      <button
+                        type="button"
+                        title="Crop highlight image"
+                        onClick={() =>
+                          setCropSession({
+                            src: h.imageUrl,
+                            isObjectUrl: false,
+                            fileName: `${h.title || "highlight"}.webp`,
+                            preset: presetFromSpec(IMAGE_SPECS.caseStudyHighlight),
+                            target: { kind: "highlight", id: h.id },
+                          })
+                        }
+                        className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-[#a855f7]/40 bg-[#a855f7]/10 px-2.5 py-1.5 text-[11px] font-medium text-[#d8b4fe] transition hover:border-[#a855f7]"
+                      >
+                        <Crop className="h-3 w-3" />
+                        Crop
+                      </button>
+                    )}
+                  </div>
                   <div className="flex items-center gap-2">
                     <input
                       type="text"
@@ -1685,18 +1784,6 @@ export function CaseStudiesCmsView({
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
-                  <textarea
-                    rows={2}
-                    value={h.description}
-                    onChange={(e) =>
-                      updateCurrent({
-                        highlights: current.highlights.map((item) =>
-                          item.id === h.id ? { ...item, description: e.target.value } : item,
-                        ),
-                      })
-                    }
-                    className="w-full rounded-lg border border-[#1e2949] bg-[#060a1b] p-2.5 text-xs text-[#94a3b8] focus:border-[#22d3ee] focus:outline-none"
-                  />
                 </div>
               </div>
             ))}
@@ -1964,6 +2051,39 @@ export function CaseStudiesCmsView({
         }}
       />
 
+      {cropSession && (
+        <ImageCropModal
+          open={Boolean(cropSession)}
+          imageSrc={cropSession.src}
+          fileName={cropSession.fileName}
+          preset={cropSession.preset}
+          allowUseOriginal={Boolean(
+            cropSession.target.kind === "tech" &&
+              cropSession.rawFile &&
+              (cropSession.rawFile.type.toLowerCase() === "image/webp" ||
+                cropSession.rawFile.name.toLowerCase().endsWith(".webp")),
+          )}
+          onClose={closeCropSession}
+          onUseOriginal={async () => {
+            if (!cropSession.rawFile) {
+              closeCropSession();
+              return;
+            }
+            const file = cropSession.rawFile;
+            const target = cropSession.target;
+            closeCropSession();
+            if (target.kind === "tech") await uploadTechFile(file, target.index);
+          }}
+          onConfirm={async (croppedFile) => {
+            const target = cropSession.target;
+            if (target.kind === "cover") await uploadCoverFile(croppedFile);
+            else if (target.kind === "highlight") await uploadHighlightFile(croppedFile, target.id);
+            else await uploadTechFile(croppedFile, target.index);
+            closeCropSession();
+          }}
+        />
+      )}
+
       {/* Full Live Preview Modal */}
       <PagePreviewModal
         open={previewOpen}
@@ -2089,13 +2209,17 @@ export function CaseStudiesCmsView({
               {current.highlights.map((h) => (
                 <div
                   key={h.id}
-                  className="overflow-hidden rounded-xl border border-[#1e2949] bg-[#080d25]"
+                  className="relative flex h-36 flex-col justify-end overflow-hidden rounded-xl border border-[#1e2949] bg-[#080d25]"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={h.imageUrl} alt={h.title} className="h-24 w-full object-cover" />
-                  <div className="p-3">
-                    <p className="text-xs font-bold text-white">{h.title}</p>
-                    <p className="mt-1 text-[11px] text-[#94a3b8]">{h.description}</p>
+                  <img
+                    src={h.imageUrl}
+                    alt={h.title}
+                    className="absolute inset-0 h-full w-full object-cover"
+                  />
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060a1b]/95 via-[#060a1b]/45 to-transparent" />
+                  <div className="relative z-10 p-3">
+                    <p className="text-xs font-bold leading-snug text-white">{h.title}</p>
                   </div>
                 </div>
               ))}

@@ -126,6 +126,7 @@ export const CMS_VALIDATORS = {
     sortMode: z.enum(BLOG_SORT_MODES),
     filterIndustry: z.string().max(80).nullable().optional(),
     displayLimit: z.number().int().min(1).max(12).default(3),
+    viewAllUrl: z.string().trim().max(500).nullable().optional(),
   }),
   hse_modules: z.object({
     title: z.string().min(1).max(180),
@@ -250,7 +251,6 @@ export const CMS_VALIDATORS = {
   case_study_highlights: z.object({
     caseStudyId: z.string().min(1),
     title: z.string().min(1).max(160),
-    description: z.string().min(1),
     imageId: objectIdOrNull,
     sortOrder: z.number().int().default(0),
   }),

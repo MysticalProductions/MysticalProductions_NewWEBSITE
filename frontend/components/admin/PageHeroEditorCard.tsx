@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Film, FolderOpen, ImageIcon, Loader2, Upload } from "lucide-react";
+import { Crop, Film, FolderOpen, ImageIcon, Loader2, Upload } from "lucide-react";
+import { ImageCropModal, presetFromSpec } from "./ImageCropModal";
 import { MediaPickerModal } from "./MediaPickerModal";
 import { IMAGE_SPECS } from "@frontend/lib/image-specs";
 import { uploadFileToS3, type MediaFolder } from "@frontend/lib/admin-api";
@@ -37,16 +38,21 @@ export function PageHeroEditorCard({
 }) {
   const [uploading, setUploading] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [cropSession, setCropSession] = useState<{
+    src: string;
+    isObjectUrl: boolean;
+    fileName: string;
+  } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const handleFilePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
+  const closeCropSession = () => {
+    setCropSession((prev) => {
+      if (prev?.isObjectUrl) URL.revokeObjectURL(prev.src);
+      return null;
+    });
+  };
 
-    const isVideo = file.type.startsWith("video/");
-    const nextMediaType: "image" | "video" = isVideo ? "video" : "image";
-
+  const uploadMediaFile = async (file: File, nextMediaType: "image" | "video") => {
     if (liveMode) {
       setUploading(true);
       try {
@@ -72,12 +78,30 @@ export function PageHeroEditorCard({
     onNotify(`Updated hero ${nextMediaType}`);
   };
 
+  const handleFilePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    const isVideo = file.type.startsWith("video/");
+    if (isVideo) {
+      await uploadMediaFile(file, "video");
+      return;
+    }
+
+    const src = URL.createObjectURL(file);
+    setCropSession((prev) => {
+      if (prev?.isObjectUrl) URL.revokeObjectURL(prev.src);
+      return { src, isObjectUrl: true, fileName: file.name };
+    });
+  };
+
   return (
     <div className="rounded-2xl border border-[#1e2949] bg-[#0b1129] p-5">
       <input
         ref={fileRef}
         type="file"
-        accept={hero.mediaType === "video" ? "video/*" : "image/webp"}
+        accept={hero.mediaType === "video" ? "video/*" : "image/*"}
         onChange={handleFilePick}
         className="hidden"
       />
@@ -128,7 +152,7 @@ export function PageHeroEditorCard({
             </div>
           </div>
 
-          <div className="relative h-44 w-full overflow-hidden rounded-xl border border-[#1e2949] bg-[#060a1b]">
+          <div className="relative aspect-[16/9] w-full overflow-hidden rounded-xl border border-[#1e2949] bg-[#060a1b]">
             {hero.mediaType === "video" ? (
               hero.mediaUrl ? (
                 <video
@@ -172,17 +196,35 @@ export function PageHeroEditorCard({
                 ? "Uploading..."
                 : hero.mediaType === "video"
                   ? "Upload Video"
-                  : "Upload Photo"}
+                  : "Upload & Crop"}
             </button>
             {hero.mediaType === "image" && (
-              <button
-                type="button"
-                onClick={() => setPickerOpen(true)}
-                className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#1e2949] bg-[#060a1b] px-3 py-1.5 text-xs font-medium text-[#cbd5e1] transition hover:border-[#22d3ee] hover:text-white"
-              >
-                <FolderOpen className="h-3.5 w-3.5 text-[#22d3ee]" />
-                Library
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setPickerOpen(true)}
+                  className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#1e2949] bg-[#060a1b] px-3 py-1.5 text-xs font-medium text-[#cbd5e1] transition hover:border-[#22d3ee] hover:text-white"
+                >
+                  <FolderOpen className="h-3.5 w-3.5 text-[#22d3ee]" />
+                  Library
+                </button>
+                {hero.mediaUrl && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCropSession({
+                        src: hero.mediaUrl,
+                        isObjectUrl: false,
+                        fileName: "hero-image.webp",
+                      })
+                    }
+                    className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-[#a855f7]/40 bg-[#a855f7]/10 px-2.5 py-1.5 text-xs font-medium text-[#d8b4fe] transition hover:border-[#a855f7]"
+                  >
+                    <Crop className="h-3.5 w-3.5" />
+                    Crop
+                  </button>
+                )}
+              </>
             )}
           </div>
 
@@ -240,6 +282,20 @@ export function PageHeroEditorCard({
           onNotify(`Selected "${asset.title}" for Hero`);
         }}
       />
+
+      {cropSession && (
+        <ImageCropModal
+          open={Boolean(cropSession)}
+          imageSrc={cropSession.src}
+          fileName={cropSession.fileName}
+          preset={presetFromSpec(IMAGE_SPECS.industryHero)}
+          onClose={closeCropSession}
+          onConfirm={async (croppedFile) => {
+            await uploadMediaFile(croppedFile, "image");
+            closeCropSession();
+          }}
+        />
+      )}
     </div>
   );
 }

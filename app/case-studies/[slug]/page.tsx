@@ -208,19 +208,20 @@ async function CaseStudyDetailContent({
             {highlights.map((h, idx) => (
               <div
                 key={h.id}
-                className="overflow-hidden rounded-xl border border-[#1e2949] bg-[#080d25]"
+                className="group relative flex h-44 flex-col justify-end overflow-hidden rounded-xl border border-[#1e2949] bg-[#080d25] transition hover:border-[#22d3ee]/70"
               >
-                  <div className="relative h-32 w-full overflow-hidden">
-                    <Image
-                      src={h.imageUrl || HIGHLIGHT_IMAGES[idx % HIGHLIGHT_IMAGES.length]}
-                      alt={h.title}
-                      fill
-                      className="object-cover"
-                    />
-                  </div>
-                <div className="p-4">
-                  <h3 className="text-sm font-bold text-white">{h.title}</h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#94a3b8]">{h.description}</p>
+                <Image
+                  src={h.imageUrl || HIGHLIGHT_IMAGES[idx % HIGHLIGHT_IMAGES.length]}
+                  alt={h.title}
+                  fill
+                  sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                  className="object-cover transition duration-300 group-hover:scale-105"
+                />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060a1b]/95 via-[#060a1b]/45 to-transparent" />
+                <div className="relative z-10 p-4">
+                  <h3 className="text-sm font-bold leading-snug text-white drop-shadow-sm">
+                    {h.title}
+                  </h3>
                 </div>
               </div>
             ))}

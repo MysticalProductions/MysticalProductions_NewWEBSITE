@@ -1,3 +1,5 @@
+import { linkCroppedUpload } from "./crop-source-cache";
+
 export type MediaFolder =
   | "home"
   | "case_study"
@@ -25,6 +27,12 @@ export interface ApiMediaAsset {
   createdAt?: string;
 }
 
+export interface ResolvedMediaInfo {
+  title: string;
+  imageUrl?: string | null;
+  videoUrl?: string | null;
+}
+
 export interface ApiChangeRequest {
   id: string;
   targetTable: string;
@@ -32,6 +40,7 @@ export interface ApiChangeRequest {
   action: "create" | "update" | "delete";
   draftSaved: Record<string, unknown>;
   previousRecord?: Record<string, unknown> | null;
+  resolvedMedia?: Record<string, ResolvedMediaInfo>;
   status: "pending_review" | "approved_pushed" | "rejected";
   submittedBy: string;
   submittedByName?: string;
@@ -117,6 +126,7 @@ export async function uploadFileToS3(
     throw new Error(createJson.error || "Failed to save media record");
   }
 
+  linkCroppedUpload(file, publicUrl);
   return { asset: createJson.asset as ApiMediaAsset, publicUrl };
 }
 

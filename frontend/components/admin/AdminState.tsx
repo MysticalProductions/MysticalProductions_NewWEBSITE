@@ -18,11 +18,19 @@ export interface ChangeFieldDiff {
   label: string;
   before?: string;
   after: string;
+  beforeImageUrl?: string | null;
+  afterImageUrl?: string | null;
 }
 
 export interface ChangeRequestItem {
   id: string;
-  section: "Home Page" | "Industries" | "VR Safety Training" | "Case Studies";
+  section:
+    | "Home Page"
+    | "Industries"
+    | "VR Safety Training"
+    | "Case Studies"
+    | "About & Contact"
+    | "XR Technologies";
   action: "New" | "Edit" | "Delete";
   status: "pending" | "approved" | "rejected";
   title: string;

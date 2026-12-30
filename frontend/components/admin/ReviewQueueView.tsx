@@ -25,6 +25,7 @@ export function ReviewQueueView({
 }) {
   const [tab, setTab] = useState<FilterTab>("pending");
   const [comments, setComments] = useState<Record<string, string>>({});
+  const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
 
   const pendingCount = requests.filter((r) => r.status === "pending").length;
   const approvedCount = requests.filter((r) => r.status === "approved").length;
@@ -118,25 +119,90 @@ export function ReviewQueueView({
               <p className="mt-1 text-xs leading-relaxed text-[#94a3b8]">{req.summary}</p>
 
               {req.changes && req.changes.length > 0 && (
-                <ul className="mt-3 space-y-1.5 text-xs">
-                  {req.changes.slice(0, 4).map((c, idx) => (
-                    <li
-                      key={`${req.id}-${c.label}-${idx}`}
-                      className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-lg bg-[#060a1b] px-3 py-1.5"
-                    >
-                      <span className="font-medium text-[#cbd5e1]">{c.label}:</span>
-                      {c.before !== undefined && (
-                        <>
-                          <span className="text-[#94a3b8] line-through">{c.before}</span>
-                          <span className="text-[#64748b]">→</span>
-                        </>
-                      )}
-                      <span className="font-medium text-[#34d399]">{c.after}</span>
-                    </li>
-                  ))}
-                  {req.changes.length > 4 && (
-                    <li className="px-1 text-[11px] text-[#64748b]">
-                      +{req.changes.length - 4} more field{req.changes.length - 4 === 1 ? "" : "s"}
+                <ul className="mt-3 space-y-2 text-xs">
+                  {(expandedIds[req.id] ? req.changes : req.changes.slice(0, 5)).map((c, idx) => {
+                    const hasImage = Boolean(c.beforeImageUrl || c.afterImageUrl);
+                    return (
+                      <li
+                        key={`${req.id}-${c.label}-${idx}`}
+                        className="rounded-lg bg-[#060a1b] px-3 py-2"
+                      >
+                        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                          <span className="font-medium text-[#cbd5e1]">{c.label}:</span>
+                          {c.before !== undefined && (
+                            <>
+                              <span className="text-[#94a3b8] line-through">{c.before}</span>
+                              <span className="text-[#64748b]">→</span>
+                            </>
+                          )}
+                          <span className="font-medium text-[#34d399]">{c.after}</span>
+                        </div>
+
+                        {hasImage && (
+                          <div className="mt-2.5 flex flex-wrap items-center gap-3">
+                            {c.beforeImageUrl && (
+                              <div className="space-y-1">
+                                <span className="block text-[10px] uppercase tracking-wider text-[#64748b]">
+                                  Previous
+                                </span>
+                                <a
+                                  href={c.beforeImageUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="block overflow-hidden rounded-lg border border-[#1e2949] bg-[#0b1129] opacity-75 transition hover:opacity-100"
+                                >
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img
+                                    src={c.beforeImageUrl}
+                                    alt={c.before || "Previous image"}
+                                    className="h-16 w-28 object-cover"
+                                  />
+                                </a>
+                              </div>
+                            )}
+
+                            {c.beforeImageUrl && c.afterImageUrl && (
+                              <span className="text-sm text-[#64748b]">→</span>
+                            )}
+
+                            {c.afterImageUrl && (
+                              <div className="space-y-1">
+                                <span className="block text-[10px] uppercase tracking-wider text-[#34d399]">
+                                  {c.beforeImageUrl ? "New Image" : "Added Image"}
+                                </span>
+                                <a
+                                  href={c.afterImageUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="block overflow-hidden rounded-lg border border-[#34d399]/50 bg-[#0b1129] transition hover:border-[#22d3ee]"
+                                >
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img
+                                    src={c.afterImageUrl}
+                                    alt={c.after || "New image"}
+                                    className="h-16 w-28 object-cover"
+                                  />
+                                </a>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                  {req.changes.length > 5 && (
+                    <li className="px-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedIds((prev) => ({ ...prev, [req.id]: !prev[req.id] }))
+                        }
+                        className="cursor-pointer text-[11px] font-medium text-[#22d3ee] hover:underline"
+                      >
+                        {expandedIds[req.id]
+                          ? "Show fewer fields"
+                          : `+${req.changes.length - 5} more field${req.changes.length - 5 === 1 ? "" : "s"}`}
+                      </button>
                     </li>
                   )}
                 </ul>

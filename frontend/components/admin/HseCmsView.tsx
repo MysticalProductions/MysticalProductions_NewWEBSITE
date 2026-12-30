@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   ArrowDown,
   ArrowUp,
+  Crop,
   Eye,
   FolderOpen,
   Loader2,
@@ -13,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import type { AdminRoleView, ChangeRequestItem } from "./AdminState";
+import { ImageCropModal, presetFromSpec } from "./ImageCropModal";
 import { MediaPickerModal } from "./MediaPickerModal";
 import { PageHeroEditorCard, type EditablePageHero } from "./PageHeroEditorCard";
 import { PagePreviewModal } from "./PagePreviewModal";
@@ -225,6 +227,19 @@ export function HseCmsView({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [pickerTargetId, setPickerTargetId] = useState<string | null>(null);
+  const [cropSession, setCropSession] = useState<{
+    src: string;
+    isObjectUrl: boolean;
+    fileName: string;
+    target: { kind: "replace"; id: string } | { kind: "new" };
+  } | null>(null);
+
+  const closeCropSession = () => {
+    setCropSession((prev) => {
+      if (prev?.isObjectUrl) URL.revokeObjectURL(prev.src);
+      return null;
+    });
+  };
 
   // Add Module modal state (matches exact live card format)
   const [newTitle, setNewTitle] = useState("");
@@ -343,12 +358,7 @@ export function HseCmsView({
     });
   };
 
-  const handleReplaceImg = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    const targetId = replaceTargetIdRef.current;
-    e.target.value = "";
-    if (!file || !targetId) return;
-
+  const applyReplaceImgFile = async (file: File, targetId: string) => {
     if (liveMode) {
       try {
         onNotify(`Uploading ${file.name} to S3...`);
@@ -371,14 +381,27 @@ export function HseCmsView({
     onNotify("Updated module image");
   };
 
+  const handleReplaceImg = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const targetId = replaceTargetIdRef.current;
+    e.target.value = "";
+    if (!file || !targetId) return;
+    const src = URL.createObjectURL(file);
+    setCropSession((prev) => {
+      if (prev?.isObjectUrl) URL.revokeObjectURL(prev.src);
+      return { src, isObjectUrl: true, fileName: file.name, target: { kind: "replace", id: targetId } };
+    });
+  };
+
   const handleNewImgPick = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    const url = URL.createObjectURL(file);
-    objectUrlsRef.current.push(url);
-    setNewFile(file);
-    setNewPreviewUrl(url);
+    const src = URL.createObjectURL(file);
+    setCropSession((prev) => {
+      if (prev?.isObjectUrl) URL.revokeObjectURL(prev.src);
+      return { src, isObjectUrl: true, fileName: file.name, target: { kind: "new" } };
+    });
   };
 
   const handleAddModule = async (e: FormEvent) => {
@@ -596,14 +619,14 @@ export function HseCmsView({
       <input
         ref={replaceImgRef}
         type="file"
-        accept="image/webp"
+        accept="image/*"
         onChange={handleReplaceImg}
         className="hidden"
       />
       <input
         ref={newImgRef}
         type="file"
-        accept="image/webp"
+        accept="image/*"
         onChange={handleNewImgPick}
         className="hidden"
       />
@@ -729,14 +752,14 @@ export function HseCmsView({
             >
               <div>
                 {/* Image + Position / Top 6 Bar */}
-                <div className="relative h-36 w-full overflow-hidden bg-[#060a1b]">
+                <div className="relative aspect-[16/9] w-full overflow-hidden bg-[#060a1b]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={m.imageUrl}
                     alt={m.title}
                     className="h-full w-full object-cover"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#0b1129] via-transparent to-[#060a1b]/40" />
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0b1129]/70 via-transparent to-[#060a1b]/30" />
 
                   <div className="absolute left-3 top-3 flex items-center gap-1.5">
                     <span
@@ -750,30 +773,49 @@ export function HseCmsView({
                       #{idx + 1} {isTop6 ? "· First 6" : ""}
                     </span>
                   </div>
+                </div>
 
-                  <div className="absolute right-3 top-3 flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      title="Pick from Media Library"
-                      onClick={() => setPickerTargetId(m.id)}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#314170] bg-[#080d25]/90 px-2.5 py-1 text-[10px] font-medium text-white backdrop-blur transition hover:border-[#22d3ee]"
-                    >
-                      <FolderOpen className="h-3 w-3 text-[#22d3ee]" />
-                      Library
-                    </button>
-                    <button
-                      type="button"
-                      title="Upload new module image"
-                      onClick={() => {
-                        replaceTargetIdRef.current = m.id;
-                        replaceImgRef.current?.click();
-                      }}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#314170] bg-[#080d25]/90 px-2.5 py-1 text-[10px] font-medium text-white backdrop-blur transition hover:border-[#22d3ee]"
-                    >
-                      <Upload className="h-3 w-3 text-[#22d3ee]" />
-                      Image
-                    </button>
-                  </div>
+                {/* Clean Image Action Bar */}
+                <div className="grid grid-cols-3 gap-1.5 border-b border-[#1e2949] bg-[#080d25]/80 px-3 py-2">
+                  <button
+                    type="button"
+                    title="Upload new module image"
+                    onClick={() => {
+                      replaceTargetIdRef.current = m.id;
+                      replaceImgRef.current?.click();
+                    }}
+                    className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-[#1e2949] bg-[#060a1b] px-2 py-1.5 text-[11px] font-medium text-white transition hover:border-[#22d3ee]"
+                  >
+                    <Upload className="h-3 w-3 text-[#22d3ee]" />
+                    Upload
+                  </button>
+                  <button
+                    type="button"
+                    title="Pick from Media Library"
+                    onClick={() => setPickerTargetId(m.id)}
+                    className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-[#1e2949] bg-[#060a1b] px-2 py-1.5 text-[11px] font-medium text-[#cbd5e1] transition hover:border-[#22d3ee] hover:text-white"
+                  >
+                    <FolderOpen className="h-3 w-3 text-[#22d3ee]" />
+                    Library
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!m.imageUrl}
+                    title="Crop module image"
+                    onClick={() => {
+                      if (!m.imageUrl) return;
+                      setCropSession({
+                        src: m.imageUrl,
+                        isObjectUrl: false,
+                        fileName: `${m.title || "module"}.webp`,
+                        target: { kind: "replace", id: m.id },
+                      });
+                    }}
+                    className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-[#a855f7]/40 bg-[#a855f7]/10 px-2 py-1.5 text-[11px] font-medium text-[#d8b4fe] transition hover:border-[#a855f7] disabled:opacity-40"
+                  >
+                    <Crop className="h-3 w-3" />
+                    Crop
+                  </button>
                 </div>
 
                 {/* Editable Live-Format Fields */}
@@ -943,7 +985,7 @@ export function HseCmsView({
                 <button
                   type="button"
                   onClick={() => newImgRef.current?.click()}
-                  className="group relative h-36 w-full cursor-pointer overflow-hidden"
+                  className="group relative aspect-[16/9] w-full cursor-pointer overflow-hidden"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
@@ -1092,6 +1134,28 @@ export function HseCmsView({
           onNotify(`Selected "${asset.title}" from Media Library`);
         }}
       />
+
+      {cropSession && (
+        <ImageCropModal
+          open={Boolean(cropSession)}
+          imageSrc={cropSession.src}
+          fileName={cropSession.fileName}
+          preset={presetFromSpec(IMAGE_SPECS.hseModule)}
+          onClose={closeCropSession}
+          onConfirm={async (croppedFile) => {
+            const target = cropSession.target;
+            if (target.kind === "replace") {
+              await applyReplaceImgFile(croppedFile, target.id);
+            } else {
+              const url = URL.createObjectURL(croppedFile);
+              objectUrlsRef.current.push(url);
+              setNewFile(croppedFile);
+              setNewPreviewUrl(url);
+            }
+            closeCropSession();
+          }}
+        />
+      )}
 
       {/* Live Preview Modal */}
       <PagePreviewModal

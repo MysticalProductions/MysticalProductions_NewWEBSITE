@@ -1,23 +1,83 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { ImageIcon, Save, Upload } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Crop, ImageIcon, Save, Upload } from "lucide-react";
 import { DEFAULT_XR_PAGE_DATA, type XrPageData } from "@backend/db/xr-defaults";
 import { uploadFileToS3 } from "@frontend/lib/admin-api";
+import type { AdminRoleView, ChangeRequestItem } from "./AdminState";
+import { ImageCropModal, type CropPreset } from "./ImageCropModal";
 import { MediaPickerModal } from "./MediaPickerModal";
 
 type XrTab = "hero" | "capabilities" | "ecosystem";
+type XrImageTarget = { type: "hero" | "capability"; id?: string };
 
-export function XrCmsView({ onNotify }: { onNotify: (msg: string) => void }) {
+const XR_CROP_PRESETS: Record<XrImageTarget["type"], CropPreset> = {
+  hero: {
+    label: "XR Hero Background",
+    aspect: 16 / 7,
+    outputWidth: 1600,
+    outputHeight: 700,
+  },
+  capability: {
+    label: "XR Capability Card",
+    aspect: 16 / 10,
+    outputWidth: 800,
+    outputHeight: 500,
+  },
+};
+
+export function XrCmsView({
+  roleView,
+  onNotify,
+  onSubmitDraft,
+}: {
+  roleView: AdminRoleView;
+  onNotify: (msg: string) => void;
+  onSubmitDraft: (
+    draft: Pick<ChangeRequestItem, "section" | "action" | "title" | "summary">,
+  ) => void;
+}) {
   const [data, setData] = useState<XrPageData>(DEFAULT_XR_PAGE_DATA);
+  const initialDataRef = useRef<XrPageData>(DEFAULT_XR_PAGE_DATA);
   const [tab, setTab] = useState<XrTab>("hero");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
-  const [pickerTarget, setPickerTarget] = useState<{
-    type: "hero" | "capability";
-    id?: string;
+  const [pickerTarget, setPickerTarget] = useState<XrImageTarget | null>(null);
+  const [cropSession, setCropSession] = useState<{
+    src: string;
+    isObjectUrl: boolean;
+    fileName: string;
+    target: XrImageTarget;
   } | null>(null);
+
+  const closeCropSession = useCallback(() => {
+    setCropSession((prev) => {
+      if (prev?.isObjectUrl) URL.revokeObjectURL(prev.src);
+      return null;
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (cropSession?.isObjectUrl) URL.revokeObjectURL(cropSession.src);
+    };
+  }, [cropSession]);
+
+  const openCropForFile = (file: File, target: XrImageTarget) => {
+    const src = URL.createObjectURL(file);
+    setCropSession((prev) => {
+      if (prev?.isObjectUrl) URL.revokeObjectURL(prev.src);
+      return { src, isObjectUrl: true, fileName: file.name, target };
+    });
+  };
+
+  const openCropForUrl = (url: string, fileName: string, target: XrImageTarget) => {
+    setCropSession((prev) => {
+      if (prev?.isObjectUrl) URL.revokeObjectURL(prev.src);
+      return { src: url, isObjectUrl: false, fileName, target };
+    });
+  };
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -27,6 +87,7 @@ export function XrCmsView({ onNotify }: { onNotify: (msg: string) => void }) {
         const json = await res.json();
         if (json?.data?.data) {
           setData(json.data.data);
+          initialDataRef.current = json.data.data;
         }
       }
     } catch {
@@ -41,6 +102,11 @@ export function XrCmsView({ onNotify }: { onNotify: (msg: string) => void }) {
   }, [loadData]);
 
   const handleSave = async () => {
+    if (JSON.stringify(data) === JSON.stringify(initialDataRef.current)) {
+      onNotify("No changes to save");
+      return;
+    }
+
     setSaving(true);
     try {
       const res = await fetch("/api/admin/xr", {
@@ -48,8 +114,20 @@ export function XrCmsView({ onNotify }: { onNotify: (msg: string) => void }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ data }),
       });
-      if (!res.ok) throw new Error("Failed to save");
-      onNotify("XR Technologies page published live");
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json?.error || "Failed to save");
+
+      initialDataRef.current = data;
+      if (json?.data?.mode === "queued") {
+        onSubmitDraft({
+          section: "XR Technologies",
+          action: "Edit",
+          title: "XR Technologies Page Updates",
+          summary: `Submitted edits from XR Technologies (${tab})`,
+        });
+      } else {
+        onNotify("XR Technologies page published live");
+      }
     } catch (err) {
       onNotify(err instanceof Error ? err.message : "Failed to save XR page");
     } finally {
@@ -73,18 +151,16 @@ export function XrCmsView({ onNotify }: { onNotify: (msg: string) => void }) {
     }
   };
 
-  const handleUpload = async (
-    file: File,
-    target: { type: "hero" | "capability"; id?: string },
-  ) => {
+  const handleUpload = async (file: File, target: XrImageTarget) => {
     const key = `${target.type}-${target.id ?? "main"}`;
     setUploadingKey(key);
     try {
-      const { publicUrl } = await uploadFileToS3(file, "home", file.name);
+      const { publicUrl } = await uploadFileToS3(file, "xr_tech", file.name);
       applyImageUrl(publicUrl, target);
-      onNotify("Image uploaded");
+      onNotify("Cropped image uploaded");
     } catch (err) {
       onNotify(err instanceof Error ? err.message : "Image upload failed");
+      throw err;
     } finally {
       setUploadingKey(null);
     }
@@ -116,7 +192,13 @@ export function XrCmsView({ onNotify }: { onNotify: (msg: string) => void }) {
           className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-gradient-to-r from-[#ff35bf] to-[#562aff] px-5 py-2.5 text-xs font-semibold text-white transition hover:brightness-110 disabled:opacity-50"
         >
           <Save className="h-3.5 w-3.5" />
-          {saving ? "Publishing..." : "Save & Publish"}
+          {saving
+            ? roleView === "editor"
+              ? "Submitting..."
+              : "Publishing..."
+            : roleView === "editor"
+              ? "Submit Draft"
+              : "Save & Publish"}
         </button>
       </div>
 
@@ -188,7 +270,7 @@ export function XrCmsView({ onNotify }: { onNotify: (msg: string) => void }) {
             <p className="text-[11px] text-[#22d3ee]">
               Recommended: 1920 × 800 px (16:7 landscape · WebP)
             </p>
-            <div className="relative h-44 w-full max-w-md overflow-hidden rounded-xl border border-[#2b3656] bg-[#060a1b]">
+            <div className="relative aspect-[16/7] w-full max-w-lg overflow-hidden rounded-xl border border-[#2b3656] bg-[#060a1b]">
               {data.hero.imageUrl ? (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
@@ -205,14 +287,15 @@ export function XrCmsView({ onNotify }: { onNotify: (msg: string) => void }) {
             <div className="flex flex-wrap items-center gap-2.5">
               <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#2b3656] bg-[#0f162e] px-3.5 py-2 text-xs font-medium text-white hover:border-[#22d3ee]">
                 <Upload className="h-3.5 w-3.5" />
-                {uploadingKey === "hero-main" ? "Uploading..." : "Upload WebP"}
+                {uploadingKey === "hero-main" ? "Uploading..." : "Upload & Crop"}
                 <input
                   type="file"
-                  accept="image/webp"
+                  accept="image/*"
                   className="hidden"
                   onChange={(e) => {
                     const file = e.target.files?.[0];
-                    if (file) handleUpload(file, { type: "hero" });
+                    e.target.value = "";
+                    if (file) openCropForFile(file, { type: "hero" });
                   }}
                 />
               </label>
@@ -223,6 +306,17 @@ export function XrCmsView({ onNotify }: { onNotify: (msg: string) => void }) {
               >
                 <ImageIcon className="h-3.5 w-3.5" /> Media Library
               </button>
+              {data.hero.imageUrl && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    openCropForUrl(data.hero.imageUrl, "xr-hero.webp", { type: "hero" })
+                  }
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#a855f7]/40 bg-[#a855f7]/10 px-3.5 py-2 text-xs font-medium text-[#d8b4fe] hover:border-[#a855f7]"
+                >
+                  <Crop className="h-3.5 w-3.5" /> Crop
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -331,7 +425,7 @@ export function XrCmsView({ onNotify }: { onNotify: (msg: string) => void }) {
                 </div>
 
                 <div className="space-y-2.5 pt-1">
-                  <div className="relative h-36 w-full overflow-hidden rounded-xl border border-[#2b3656] bg-[#060a1b]">
+                  <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-[#2b3656] bg-[#060a1b]">
                     {card.imageUrl ? (
                       /* eslint-disable-next-line @next/next/no-img-element */
                       <img
@@ -348,14 +442,15 @@ export function XrCmsView({ onNotify }: { onNotify: (msg: string) => void }) {
                   <div className="flex flex-wrap items-center gap-2">
                     <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#2b3656] bg-[#0f162e] px-3 py-1.5 text-[11px] text-white hover:border-[#22d3ee]">
                       <Upload className="h-3 w-3" />
-                      {uploadingKey === `capability-${card.id}` ? "Uploading..." : "Upload WebP"}
+                      {uploadingKey === `capability-${card.id}` ? "Uploading..." : "Upload & Crop"}
                       <input
                         type="file"
-                        accept="image/webp"
+                        accept="image/*"
                         className="hidden"
                         onChange={(e) => {
                           const file = e.target.files?.[0];
-                          if (file) handleUpload(file, { type: "capability", id: card.id });
+                          e.target.value = "";
+                          if (file) openCropForFile(file, { type: "capability", id: card.id });
                         }}
                       />
                     </label>
@@ -366,6 +461,20 @@ export function XrCmsView({ onNotify }: { onNotify: (msg: string) => void }) {
                     >
                       <ImageIcon className="h-3 w-3" /> Library
                     </button>
+                    {card.imageUrl && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openCropForUrl(card.imageUrl, `${card.title || "xr-card"}.webp`, {
+                            type: "capability",
+                            id: card.id,
+                          })
+                        }
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#a855f7]/40 bg-[#a855f7]/10 px-2.5 py-1.5 text-[11px] text-[#d8b4fe] hover:border-[#a855f7]"
+                      >
+                        <Crop className="h-3 w-3" /> Crop
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -445,10 +554,26 @@ export function XrCmsView({ onNotify }: { onNotify: (msg: string) => void }) {
         <MediaPickerModal
           open={Boolean(pickerTarget)}
           onClose={() => setPickerTarget(null)}
+          defaultFolder="xr_tech"
+          cropPreset={XR_CROP_PRESETS[pickerTarget.type]}
           onSelect={(asset) => {
             applyImageUrl(asset.imageUrl, pickerTarget);
             setPickerTarget(null);
             onNotify("Image selected from Media Library");
+          }}
+        />
+      )}
+
+      {cropSession && (
+        <ImageCropModal
+          open={Boolean(cropSession)}
+          imageSrc={cropSession.src}
+          fileName={cropSession.fileName}
+          preset={XR_CROP_PRESETS[cropSession.target.type]}
+          onClose={closeCropSession}
+          onConfirm={async (croppedFile) => {
+            await handleUpload(croppedFile, cropSession.target);
+            closeCropSession();
           }}
         />
       )}

@@ -23,11 +23,19 @@ const TABLE_CACHE_TAGS: Record<CmsTableName, string[]> = {
   case_studies: ["case_studies", "home", "hse", "industries"],
   case_study_highlights: ["case_studies"],
   page_kpis: ["hse", "case_studies"],
+  about_page: ["about"],
+  xr_page: ["xr"],
 };
 
 export function revalidateForTable(table: CmsTableName) {
   for (const tag of TABLE_CACHE_TAGS[table] ?? []) {
     revalidateTag(tag, { expire: 0 });
+  }
+  if (table === "about_page") {
+    revalidatePath("/about");
+    revalidatePath("/contact-us");
+  } else if (table === "xr_page") {
+    revalidatePath("/xr-technology");
   }
   // Ensure root layout (Navbar industries dropdown) and public routes reflect updates immediately
   revalidatePath("/", "layout");
@@ -41,6 +49,16 @@ export async function applyMutation(
 ) {
   await connectDb();
   const Model = CMS_MODELS[table];
+
+  if (table === "about_page" || table === "xr_page") {
+    const updated = await Model.findOneAndUpdate(
+      { slug: "main" },
+      { $set: { ...payload, slug: "main", updatedAt: new Date() } },
+      { upsert: true, new: true },
+    ).lean();
+    revalidateForTable(table);
+    return serializeDoc(updated as Record<string, unknown> | null);
+  }
 
   if (action === "create") {
     const created = await Model.create(payload);

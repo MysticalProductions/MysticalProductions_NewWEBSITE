@@ -1,8 +1,8 @@
 import { NextRequest } from "next/server";
-import { revalidatePath, revalidateTag } from "next/cache";
 import { connectDb } from "@backend/db";
 import { XrPageModel } from "@backend/db/models";
 import { DEFAULT_XR_PAGE_DATA, type XrPageData } from "@backend/db/xr-defaults";
+import { mutateWithWorkflow } from "@backend/workflow/change-requests";
 import { ok, handleRouteError, requireAuth } from "@backend/api/http";
 
 export async function GET() {
@@ -48,20 +48,35 @@ export async function PUT(req: NextRequest) {
     const body = (await req.json()) as { data?: XrPageData };
     const payload = body?.data ?? DEFAULT_XR_PAGE_DATA;
 
-    await XrPageModel.findOneAndUpdate(
-      { slug: "main" },
-      {
+    const existing = (await XrPageModel.findOne({ slug: "main" }, { _id: 1 }).lean()) as {
+      _id?: unknown;
+    } | null;
+
+    const result = await mutateWithWorkflow({
+      user: auth.user,
+      table: "xr_page",
+      action: existing?._id ? "update" : "create",
+      targetId: existing?._id ? String(existing._id) : null,
+      payload: {
         slug: "main",
         dataJson: payload,
         updatedBy: auth.user.email,
       },
-      { upsert: true, new: true },
-    );
+    });
 
-    revalidateTag("xr", { expire: 0 });
-    revalidatePath("/xr-technology");
+    if (result.mode === "queued") {
+      return ok(
+        {
+          mode: "queued",
+          saved: false,
+          changeRequest: result.changeRequest,
+          data: payload,
+        },
+        202,
+      );
+    }
 
-    return ok({ saved: true, data: payload });
+    return ok({ mode: "applied", saved: true, data: payload });
   } catch (err) {
     return handleRouteError(err);
   }
